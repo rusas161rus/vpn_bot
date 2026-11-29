@@ -1,0 +1,27 @@
+# Секреты и локальные файлы — никогда не коммитим.
+.env
+*.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# Инструменты
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# ОС и редакторы
+Thumbs.db
+.DS_Store
+.idea/
+.vscode/
+
+# Данные и бэкапы
+backups/
+*.log
