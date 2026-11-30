@@ -14,6 +14,7 @@ from app.modules.access import for_feature, load_users, resolve_subscription
 from app.modules.database import Database
 from app.modules.devices import (
     DEVICES_PAGE_SIZE,
+    device_limit,
     device_name,
     find_device,
     format_device_list,
@@ -39,6 +40,7 @@ async def build_list(
     subscription_title: str,
     *,
     page: int = 0,
+    limit: int | None = None,
 ) -> tuple[str, InlineKeyboardMarkup] | None:
     """Текст страницы и клавиатура; None, если панель недоступна."""
 
@@ -48,7 +50,13 @@ async def build_list(
         return None
 
     notes = await db.device_notes(telegram_id, user_id)
-    text = format_device_list(subscription_title, devices, notes, page=page)
+    text = format_device_list(
+        subscription_title,
+        devices,
+        notes,
+        page=page,
+        limit=limit,
+    )
     return text, devices_keyboard(devices, user_id, page=page)
 
 
@@ -108,6 +116,7 @@ async def devices_menu(
             message.from_user.id,
             int(user["id"]),
             title(user),
+            limit=device_limit(user),
         )
         if built is None:
             await message.answer(messages.REMNAWAVE_UNAVAILABLE_TEXT)
@@ -155,6 +164,7 @@ async def devices_for_subscription(
         callback.from_user.id,
         user_id,
         title(selected),
+        limit=device_limit(selected),
     )
     if built is None:
         await callback.answer(
@@ -203,6 +213,7 @@ async def refresh_devices(
         user_id,
         title(selected),
         page=page,
+        limit=device_limit(selected),
     )
     if built is None:
         await callback.answer(
@@ -254,6 +265,7 @@ async def change_page(
         user_id,
         title(selected),
         page=int(parts[2]),
+        limit=device_limit(selected),
     )
     if built is None:
         await callback.answer(
@@ -316,6 +328,7 @@ async def start_note(
             "hwid": hwid,
             "subscription": title(selected),
             "page": index // DEVICES_PAGE_SIZE,
+            "limit": device_limit(selected),
         },
     )
 
@@ -528,6 +541,7 @@ async def confirm_delete_action(
         user_id,
         subscription,
         page=int(payload.get("page") or 0),
+        limit=device_limit(selected),
     )
     if built is not None:
         await edit_message(callback, built[0], built[1])

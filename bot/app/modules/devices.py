@@ -146,20 +146,38 @@ def format_device_block(
     return "\n".join(lines)
 
 
+def device_limit(user: dict[str, Any]) -> int | None:
+    """Лимит устройств из панели; None — лимит не задан."""
+
+    try:
+        value = int(user.get("hwidDeviceLimit") or 0)
+    except (TypeError, ValueError):
+        return None
+    return value if value > 0 else None
+
+
 def format_device_list(
     subscription_title: str,
     devices: list[dict[str, Any]],
     notes: dict[str, str],
     *,
     page: int = 0,
+    limit: int | None = None,
 ) -> str:
     """Одна страница списка устройств в HTML."""
 
     total = len(devices)
-    header = messages.DEVICES_HEADER.format(
-        title=html.escape(subscription_title),
-        count=total,
-    )
+    if limit:
+        header = messages.DEVICES_HEADER_LIMIT.format(
+            title=html.escape(subscription_title),
+            count=total,
+            limit=limit,
+        )
+    else:
+        header = messages.DEVICES_HEADER.format(
+            title=html.escape(subscription_title),
+            count=total,
+        )
     if not total:
         return f"{header}\n\n{messages.DEVICES_EMPTY}"
 

@@ -76,7 +76,11 @@ SUBSCRIPTION_NO_LINK = "Ссылка: недоступна"
 
 PICK_DEVICE_SUBSCRIPTION_TEXT = "Выберите подписку, чтобы увидеть её устройства:"
 
-DEVICES_HEADER = "<b>Устройства подписки «{title}»</b>\nВсего: {count}"
+DEVICES_HEADER = "<b>Устройства подписки «{title}»</b>\nВсего устройств: {count}"
+
+DEVICES_HEADER_LIMIT = (
+    "<b>Устройства подписки «{title}»</b>\nВсего устройств: {count} из {limit}"
+)
 
 DEVICES_EMPTY = (
     "Устройств пока нет.\n"

@@ -70,6 +70,7 @@ async def _save_note(
     user_id = int(payload.get("user_id") or 0)
     hwid = str(payload.get("hwid") or "")
     subscription = str(payload.get("subscription") or "")
+    limit = int(payload.get("limit") or 0) or None
 
     await db.clear_pending_input(telegram_id)
 
@@ -96,6 +97,7 @@ async def _save_note(
         user_id,
         subscription,
         page=int(payload.get("page") or 0),
+        limit=limit,
     )
     if built is not None:
         text_out, markup = built

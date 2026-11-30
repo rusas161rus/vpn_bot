@@ -10,7 +10,12 @@ import pytest
 from app.config import Settings, _parse_node_map
 from app.modules.access import for_feature
 from app.modules.device_monitor import missing_hwids, new_hwids
-from app.modules.devices import device_name, find_device, format_device_list
+from app.modules.devices import (
+    device_limit,
+    device_name,
+    find_device,
+    format_device_list,
+)
 from app.modules.keyboards import confirm_action, devices_keyboard
 from app.modules.node_monitor import node_transition
 from app.modules.nodes import NodesCache, NodesSnapshot, format_nodes
@@ -140,7 +145,7 @@ def test_find_device_checks_hwid_prefix() -> None:
 
 def test_format_device_list_with_note() -> None:
     text = format_device_list("ivan", DEVICES, {"hw1abcdef": "Ноутбук"})
-    assert "Всего: 2" in text
+    assert "Всего устройств: 2" in text
     assert "1. Android: <code>Pixel 7</code>" in text
     assert "OS: <code>14</code>" in text
     assert "Приложение: <code>Happ/3.0.0</code>" in text
@@ -155,6 +160,23 @@ def test_format_datetime_zone_suffix() -> None:
         "29.11.2026 17:39 MSK"
     )
     assert format_datetime(None, with_zone=True) == "—"
+
+
+def test_device_limit_in_header() -> None:
+    with_limit = format_device_list("ivan", DEVICES, {}, limit=6)
+    assert "Всего устройств: 2 из 6" in with_limit
+
+    without_limit = format_device_list("ivan", DEVICES, {})
+    assert "Всего устройств: 2" in without_limit
+    assert " из " not in without_limit
+
+
+def test_device_limit_parsing() -> None:
+    assert device_limit({"hwidDeviceLimit": 6}) == 6
+    assert device_limit({"hwidDeviceLimit": "3"}) == 3
+    assert device_limit({"hwidDeviceLimit": 0}) is None
+    assert device_limit({"hwidDeviceLimit": None}) is None
+    assert device_limit({}) is None
 
 
 def test_device_list_paginates() -> None:
