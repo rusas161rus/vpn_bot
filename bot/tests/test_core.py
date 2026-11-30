@@ -18,7 +18,13 @@ from app.modules.devices import (
 )
 from app.modules.keyboards import confirm_action, devices_keyboard
 from app.modules.node_monitor import node_transition
-from app.modules.nodes import NodesCache, NodesSnapshot, format_nodes
+from app.modules.node_traffic import NodeSpeed, NodeTrafficTracker, mbps, parse_bytes
+from app.modules.nodes import (
+    NodesCache,
+    NodesSnapshot,
+    country_flag,
+    format_nodes,
+)
 from app.modules.reminders import days_left, next_cycle, traffic_percent
 from app.modules.remnawave import RemnawaveError
 from app.modules.subscriptions import (
@@ -267,7 +273,7 @@ def test_is_not_modified_detects_telegram_reply() -> None:
 # --- Серверы ---
 
 
-def test_format_nodes_order_total_and_missing(settings: Settings) -> None:
+def test_format_nodes_groups_and_totals(settings: Settings) -> None:
     snapshot = NodesSnapshot(
         nodes=[
             {
@@ -279,27 +285,108 @@ def test_format_nodes_order_total_and_missing(settings: Settings) -> None:
             {
                 "uuid": "u1",
                 "name": "msk",
+                "countryCode": "RU",
                 "isConnected": True,
                 "usersOnline": 42,
-                "system": {
-                    "stats": {
-                        "memoryUsed": 41,
-                        "memoryFree": 59,
-                        "loadAvg": [0.345],
-                    }
-                },
             },
         ],
         fetched_at=datetime.now(UTC),
         fresh=True,
     )
     text = format_nodes(snapshot, settings)
-    assert text.index("Москва") < text.index("Амстердам")
-    assert "онлайн: 42" in text
-    assert "нагрузка: 0.34" in text
-    assert "память: 41%" in text
-    assert "сервер недоступен" in text
-    assert "Всего онлайн: 42" in text
+    assert "🟢 <b>Доступны</b>" in text
+    assert "• 🇷🇺 Москва — пользователей онлайн: 42" in text
+    assert "🔴 <b>Недоступны</b>" in text
+    assert "• Амстердам" in text
+    assert "Онлайн всего: 42" in text
+    assert "Скорость появится после второго замера" in text
+    assert "Обновлено:" in text
+
+
+def test_format_nodes_shows_speed(settings: Settings) -> None:
+    snapshot = NodesSnapshot(
+        nodes=[
+            {
+                "uuid": "u1",
+                "name": "msk",
+                "isConnected": True,
+                "usersOnline": 3,
+            }
+        ],
+        fetched_at=datetime.now(UTC),
+        fresh=True,
+    )
+    text = format_nodes(
+        snapshot,
+        settings,
+        {"u1": NodeSpeed(download_mbps=12.34, upload_mbps=1.5)},
+    )
+    assert "Москва: ↓ 12.3 · ↑ 1.5" in text
+    assert "Итого: ↓ 12.3 · ↑ 1.5" in text
+
+
+def test_country_flag() -> None:
+    assert country_flag("NL") == "🇳🇱"
+    assert country_flag("ru") == "🇷🇺"
+    assert country_flag("") == ""
+    assert country_flag("RUS") == ""
+    assert country_flag(None) == ""
+
+
+def test_parse_bytes_and_mbps() -> None:
+    assert parse_bytes("1024") == 1024
+    assert parse_bytes(None) == 0
+    assert parse_bytes("мусор") == 0
+    assert mbps(1_000_000, 1.0) == 8.0
+    assert mbps(-1, 1.0) is None
+    assert mbps(1_000_000, 0) is None
+
+
+def test_tracker_needs_two_samples() -> None:
+    tracker = NodeTrafficTracker(min_interval=20, max_interval=180)
+    first = [{"nodeUuid": "u1", "inboundsStats": [{"upload": "0", "download": "0"}]}]
+    assert tracker.update(first, now=100.0) == {}
+
+    second = [
+        {
+            "nodeUuid": "u1",
+            "inboundsStats": [{"upload": "1250000", "download": "12500000"}],
+        }
+    ]
+    speeds = tracker.update(second, now=160.0)
+    assert round(speeds["u1"].download_mbps, 2) == 1.67
+    assert round(speeds["u1"].upload_mbps, 2) == 0.17
+
+
+def test_tracker_skips_short_and_long_gaps() -> None:
+    tracker = NodeTrafficTracker(min_interval=20, max_interval=180)
+    first = [{"nodeUuid": "u1", "inboundsStats": [{"upload": "0", "download": "0"}]}]
+    tracker.update(first, now=0.0)
+
+    busy = [
+        {
+            "nodeUuid": "u1",
+            "inboundsStats": [{"upload": "100", "download": "100"}],
+        }
+    ]
+    assert tracker.update(busy, now=5.0) == {}
+    assert tracker.update(busy, now=1000.0) == {}
+    assert tracker.speeds() == {}
+
+
+def test_tracker_ignores_counter_reset() -> None:
+    tracker = NodeTrafficTracker(min_interval=20, max_interval=180)
+    tracker.update(
+        [{"nodeUuid": "u1", "inboundsStats": [{"upload": "999", "download": "999"}]}],
+        now=0.0,
+    )
+    reset = [
+        {
+            "nodeUuid": "u1",
+            "inboundsStats": [{"upload": "10", "download": "10"}],
+        }
+    ]
+    assert tracker.update(reset, now=60.0) == {}
 
 
 class _FakeRemnawave:

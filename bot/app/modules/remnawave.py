@@ -211,3 +211,10 @@ class RemnawaveClient:
 
         data = await self._request("GET", "/api/nodes")
         return (data or {}).get("response") or []
+
+    async def nodes_metrics(self) -> list[dict[str, Any]]:
+        """Метрики нод: онлайн и накопительные счётчики трафика."""
+
+        data = await self._request("GET", "/api/system/nodes/metrics")
+        response = (data or {}).get("response") or {}
+        return response.get("nodes") or []
