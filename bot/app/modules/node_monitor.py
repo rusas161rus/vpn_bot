@@ -8,6 +8,7 @@ from typing import Any
 from app.config import Settings
 from app.modules import messages
 from app.modules.database import Database
+from app.modules.node_traffic import NodeTrafficTracker
 from app.modules.notifications import NotificationService
 from app.modules.remnawave import RemnawaveClient, RemnawaveError
 
@@ -43,17 +44,26 @@ class NodeMonitorService:
         settings: Settings,
         remnawave: RemnawaveClient,
         notifications: NotificationService,
+        traffic: NodeTrafficTracker,
     ) -> None:
         self._db = db
         self._settings = settings
         self._remnawave = remnawave
         self._notifications = notifications
+        self._traffic = traffic
 
     async def run_once(self) -> dict[str, int]:
         """Один проход по всем нодам из карты."""
 
         if not self._settings.node_monitor_enabled:
             return {"checked": 0, "alerts": 0}
+
+        # Метрики обновляем на каждом проходе: по ним считается скорость.
+        try:
+            metrics = await self._remnawave.nodes_metrics()
+            self._traffic.update(metrics)
+        except RemnawaveError:
+            logger.warning("Не удалось получить метрики нод")
 
         try:
             nodes = await self._remnawave.nodes()

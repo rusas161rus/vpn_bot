@@ -19,6 +19,7 @@ from app.logger import setup_logging
 from app.modules.database import Database
 from app.modules.device_monitor import DeviceMonitorService
 from app.modules.node_monitor import NodeMonitorService
+from app.modules.node_traffic import NodeTrafficTracker
 from app.modules.nodes import NodesCache
 from app.modules.notifications import NotificationService
 from app.modules.reminders import ReminderService
@@ -134,7 +135,14 @@ async def main() -> None:
     notifications = NotificationService(db, settings)
     reminders = ReminderService(db, settings, notifications)
     device_monitor = DeviceMonitorService(db, settings, remnawave, notifications)
-    node_monitor = NodeMonitorService(db, settings, remnawave, notifications)
+    node_traffic = NodeTrafficTracker()
+    node_monitor = NodeMonitorService(
+        db,
+        settings,
+        remnawave,
+        notifications,
+        node_traffic,
+    )
     nodes_cache = NodesCache(settings.nodes_cache_ttl_seconds)
 
     bot = Bot(token=settings.telegram_bot_token)
@@ -144,6 +152,7 @@ async def main() -> None:
     dispatcher["settings"] = settings
     dispatcher["remnawave"] = remnawave
     dispatcher["nodes_cache"] = nodes_cache
+    dispatcher["node_traffic"] = node_traffic
 
     tasks: list[asyncio.Task[None]] = [
         asyncio.create_task(_outbox_loop(notifications, bot)),

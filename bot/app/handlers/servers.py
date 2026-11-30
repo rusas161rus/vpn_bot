@@ -9,6 +9,7 @@ from aiogram.types import Message
 from app.config import Settings
 from app.modules import messages
 from app.modules.keyboards import BTN_SERVERS
+from app.modules.node_traffic import NodeTrafficTracker
 from app.modules.nodes import NodesCache, format_nodes
 from app.modules.remnawave import RemnawaveClient
 
@@ -22,8 +23,9 @@ async def servers_menu(
     settings: Settings,
     remnawave: RemnawaveClient,
     nodes_cache: NodesCache,
+    node_traffic: NodeTrafficTracker,
 ) -> None:
-    """Показать список серверов и суммарный онлайн."""
+    """Показать список серверов, онлайн и фактическую нагрузку."""
 
     if not settings.node_map:
         await message.answer(messages.SERVERS_NOT_CONFIGURED)
@@ -35,6 +37,6 @@ async def servers_menu(
         return
 
     await message.answer(
-        format_nodes(snapshot, settings),
+        format_nodes(snapshot, settings, node_traffic.speeds()),
         parse_mode="HTML",
     )

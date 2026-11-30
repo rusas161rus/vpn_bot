@@ -10,15 +10,12 @@ from typing import Any
 
 from app.config import NodeConfig, Settings
 from app.modules import messages
+from app.modules.node_traffic import NodeSpeed
 from app.modules.remnawave import RemnawaveClient, RemnawaveError
 from app.modules.subscriptions import format_datetime
 
 # Позиция неизвестной ноды в списке — после всех, что есть в карте.
 UNKNOWN_POSITION = 10_000
-
-EMOJI_ONLINE = "🟢"
-EMOJI_DOWN = "🔴"
-EMOJI_DISABLED = "⚪️"
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,7 +54,7 @@ class NodesCache:
             return None
 
         self._nodes = nodes
-        self._fetched_at = datetime.now(tz=None).astimezone()
+        self._fetched_at = datetime.now().astimezone()
         self._monotonic = time.monotonic()
         return NodesSnapshot(nodes, self._fetched_at, fresh=True)
 
@@ -76,9 +73,9 @@ def _display_name(settings: Settings, node: dict[str, Any]) -> str:
     """Имя из .env по uuid; иначе имя из панели."""
 
     uuid = str(node.get("uuid") or "")
-    name = _config_by_uuid(settings).get(uuid)
-    if name is not None:
-        return name.name
+    config = _config_by_uuid(settings).get(uuid)
+    if config is not None:
+        return config.name
     return str(node.get("name") or uuid or "без имени")
 
 
@@ -86,93 +83,121 @@ def _config_by_uuid(settings: Settings) -> dict[str, NodeConfig]:
     return {config.uuid: config for config in settings.node_map.values()}
 
 
-def _memory_percent(node: dict[str, Any]) -> int | None:
-    """Занятая память в процентах по данным самой ноды."""
+def country_flag(code: Any) -> str:
+    """'NL' → 🇳🇱. Пустая строка, если код не похож на ISO-3166."""
 
-    system = node.get("system") or {}
-    stats = system.get("stats") or {}
-    try:
-        used = float(stats.get("memoryUsed") or 0)
-        free = float(stats.get("memoryFree") or 0)
-    except (TypeError, ValueError):
-        return None
-    total = used + free
-    if total <= 0:
-        return None
-    return round(used / total * 100)
+    letters = str(code or "").strip().upper()
+    if len(letters) != 2 or not letters.isalpha():
+        return ""
+    return "".join(chr(0x1F1E6 + ord(letter) - ord("A")) for letter in letters)
 
 
-def _load_average(node: dict[str, Any]) -> float | None:
-    """Первое значение load average (за одну минуту)."""
+def display_name_with_flag(settings: Settings, node: dict[str, Any]) -> str:
+    """Имя ноды с флагом страны, без дублирования, если флаг уже в .env."""
 
-    system = node.get("system") or {}
-    stats = system.get("stats") or {}
-    values = stats.get("loadAvg")
-    if not isinstance(values, list) or not values:
-        return None
-    try:
-        return float(values[0])
-    except (TypeError, ValueError):
-        return None
+    name = _display_name(settings, node)
+    flag = country_flag(node.get("countryCode"))
+    if not flag or name.startswith(flag):
+        return name
+    if len(name) >= 2 and all(0x1F1E6 <= ord(char) <= 0x1F1FF for char in name[:2]):
+        return name
+    return f"{flag} {name}"
 
 
-def _details(node: dict[str, Any]) -> str:
-    """Строка состояния: онлайн, нагрузка, память либо причина недоступности."""
+def _load_block(
+    settings: Settings,
+    speeds: dict[str, NodeSpeed] | None,
+) -> str:
+    """Секция со скоростями: по ноде и итог."""
 
-    if bool(node.get("isDisabled")):
-        return messages.SERVER_DISABLED_LINE
-    if not bool(node.get("isConnected")):
-        return messages.SERVER_DOWN_LINE
+    lines = [messages.SERVERS_LOAD_TITLE]
+    if not speeds:
+        lines.append(messages.SERVERS_LOAD_PENDING)
+        return "\n".join(lines)
 
-    parts = [
-        messages.SERVER_ONLINE_PART.format(online=int(node.get("usersOnline") or 0))
-    ]
-    load = _load_average(node)
-    if load is not None:
-        parts.append(messages.SERVER_LOAD_PART.format(load=f"{load:.2f}"))
-    memory = _memory_percent(node)
-    if memory is not None:
-        parts.append(messages.SERVER_MEMORY_PART.format(percent=memory))
-    return " · ".join(parts)
-
-
-def _emoji(node: dict[str, Any]) -> str:
-    if bool(node.get("isDisabled")):
-        return EMOJI_DISABLED
-    return EMOJI_ONLINE if bool(node.get("isConnected")) else EMOJI_DOWN
-
-
-def format_nodes(snapshot: NodesSnapshot, settings: Settings) -> str:
-    """Готовый текст со списком серверов и общим онлайном."""
-
-    header = messages.SERVERS_HEADER.format(
-        updated=format_datetime(snapshot.fetched_at.isoformat())
-    )
-    blocks = [header]
-    if not snapshot.fresh:
-        blocks.append(messages.SERVERS_STALE_NOTE)
-
-    total_online = 0
-    seen: set[str] = set()
-    for node in sorted(snapshot.nodes, key=lambda item: _order(settings, item)):
-        uuid = str(node.get("uuid") or "")
-        seen.add(uuid)
-        total_online += int(node.get("usersOnline") or 0)
-        blocks.append(
-            messages.SERVER_LINE.format(
-                emoji=_emoji(node),
-                name=html.escape(_display_name(settings, node)),
-                details=html.escape(_details(node)),
+    total_down = 0.0
+    total_up = 0.0
+    for config in settings.node_map.values():
+        speed = speeds.get(config.uuid)
+        if speed is None:
+            continue
+        total_down += speed.download_mbps
+        total_up += speed.upload_mbps
+        lines.append(
+            messages.SERVER_LOAD_LINE.format(
+                name=html.escape(config.name),
+                down=f"{speed.download_mbps:.1f}",
+                up=f"{speed.upload_mbps:.1f}",
             )
         )
 
-    missing = [
-        config.name for config in settings.node_map.values() if config.uuid not in seen
-    ]
-    if missing:
-        blocks.append(
-            messages.SERVERS_MISSING.format(names=html.escape(", ".join(missing)))
+    lines.append(
+        messages.SERVERS_LOAD_TOTAL.format(
+            down=f"{total_down:.1f}",
+            up=f"{total_up:.1f}",
+        )
+    )
+    return "\n".join(lines)
+
+
+def format_nodes(
+    snapshot: NodesSnapshot,
+    settings: Settings,
+    speeds: dict[str, NodeSpeed] | None = None,
+) -> str:
+    """Два списка — доступные и недоступные — плюс фактическая нагрузка."""
+
+    available: list[str] = []
+    unavailable: list[str] = []
+    total_online = 0
+    seen: set[str] = set()
+
+    for node in sorted(snapshot.nodes, key=lambda item: _order(settings, item)):
+        uuid = str(node.get("uuid") or "")
+        seen.add(uuid)
+        name = html.escape(display_name_with_flag(settings, node))
+
+        if bool(node.get("isDisabled")):
+            unavailable.append(
+                messages.SERVER_UNAVAILABLE_REASON.format(
+                    name=name,
+                    reason=messages.SERVER_REASON_DISABLED,
+                )
+            )
+        elif not bool(node.get("isConnected")):
+            unavailable.append(messages.SERVER_UNAVAILABLE_LINE.format(name=name))
+        else:
+            online = int(node.get("usersOnline") or 0)
+            total_online += online
+            available.append(
+                messages.SERVER_AVAILABLE_LINE.format(name=name, online=online)
+            )
+
+    for config in settings.node_map.values():
+        if config.uuid in seen:
+            continue
+        unavailable.append(
+            messages.SERVER_UNAVAILABLE_REASON.format(
+                name=html.escape(config.name),
+                reason=messages.SERVER_REASON_NO_DATA,
+            )
         )
 
-    blocks.append(messages.SERVERS_TOTAL.format(total=total_online))
+    blocks: list[str] = []
+    if available:
+        blocks.append(messages.SERVERS_AVAILABLE_TITLE + "\n" + "\n".join(available))
+    if unavailable:
+        blocks.append(
+            messages.SERVERS_UNAVAILABLE_TITLE + "\n" + "\n".join(unavailable)
+        )
+    blocks.append(messages.SERVERS_ONLINE_TOTAL.format(total=total_online))
+    blocks.append(_load_block(settings, speeds))
+    blocks.append(
+        messages.SERVERS_UPDATED.format(
+            updated=format_datetime(snapshot.fetched_at.isoformat())
+        )
+    )
+    if not snapshot.fresh:
+        blocks.insert(0, messages.SERVERS_STALE_NOTE)
+
     return "\n\n".join(blocks)

@@ -161,25 +161,33 @@ REISSUE_DISABLED = "Перевыпуск временно отключён. Об
 
 # --- Серверы ---
 
-SERVERS_HEADER = "<b>Серверы</b>\nОбновлено: {updated}"
+SERVERS_AVAILABLE_TITLE = "🟢 <b>Доступны</b>"
+
+SERVERS_UNAVAILABLE_TITLE = "🔴 <b>Недоступны</b>"
+
+SERVER_AVAILABLE_LINE = "• {name} — пользователей онлайн: {online}"
+
+SERVER_UNAVAILABLE_LINE = "• {name}"
+
+SERVER_UNAVAILABLE_REASON = "• {name} — {reason}"
+
+SERVER_REASON_DISABLED = "отключён"
+
+SERVER_REASON_NO_DATA = "нет данных от панели"
+
+SERVERS_ONLINE_TOTAL = "Онлайн всего: {total}"
+
+SERVERS_LOAD_TITLE = "<b>Фактическая нагрузка, Мбит/с</b>"
+
+SERVER_LOAD_LINE = "{name}: ↓ {down} · ↑ {up}"
+
+SERVERS_LOAD_TOTAL = "Итого: ↓ {down} · ↑ {up}"
+
+SERVERS_LOAD_PENDING = "Скорость появится после второго замера — примерно через минуту."
+
+SERVERS_UPDATED = "Обновлено: {updated}"
 
 SERVERS_STALE_NOTE = "⚠️ Панель не ответила: показаны данные предыдущего опроса."
-
-SERVER_LINE = "{emoji} <b>{name}</b>\n   {details}"
-
-SERVER_ONLINE_PART = "онлайн: {online}"
-
-SERVER_LOAD_PART = "нагрузка: {load}"
-
-SERVER_MEMORY_PART = "память: {percent}%"
-
-SERVER_DOWN_LINE = "сервер недоступен"
-
-SERVER_DISABLED_LINE = "сервер отключён администратором"
-
-SERVERS_MISSING = "Нет данных от панели: {names}"
-
-SERVERS_TOTAL = "Всего онлайн: {total}"
 
 SERVERS_UNAVAILABLE = "Не удалось получить список серверов. Попробуйте позже."
 
