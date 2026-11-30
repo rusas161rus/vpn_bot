@@ -1,0 +1,15 @@
+# Что не отправлять в контекст сборки образа.
+.git
+.gitignore
+.gitattributes
+.venv
+venv
+__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+.mypy_cache
+docs
+deploy
+README.md
+.env

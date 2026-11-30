@@ -1,79 +1,185 @@
-"""Точка входа бота: настройки, логирование, регистрация обработчиков, polling."""
+"""Точка входа бота: настройки, сервисы, polling и фоновые задачи."""
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 
-from aiogram import Bot, Dispatcher, Router
-from aiogram.filters import CommandStart
-from aiogram.types import Message
+from aiogram import Bot, Dispatcher
 
 from app.config import Settings
+from app.handlers import devices as devices_handler
+from app.handlers import reissue as reissue_handler
+from app.handlers import servers as servers_handler
+from app.handlers import start as start_handler
+from app.handlers import subscription as subscription_handler
+from app.handlers import text as text_handler
+from app.logger import setup_logging
+from app.modules.database import Database
+from app.modules.device_monitor import DeviceMonitorService
+from app.modules.node_monitor import NodeMonitorService
+from app.modules.nodes import NodesCache
+from app.modules.notifications import NotificationService
+from app.modules.reminders import ReminderService
+from app.modules.remnawave import RemnawaveClient
+from app.modules.sync import sync_subscriptions
 
 logger = logging.getLogger(__name__)
 
-# Роутер — набор обработчиков одной темы.
-# Дальше появятся handlers/subscriptions.py, handlers/devices.py и т.д.
-router = Router(name="start")
-
-
-@router.message(CommandStart())
-async def start_handler(message: Message) -> None:
-    """Ответить на /start.
-
-    aiogram сам передаёт объект сообщения: в нём автор, чат и текст.
-    """
-
-    logger.info("Команда /start от telegram_id=%s", message.from_user.id)
-    await message.answer(
-        "Бот работает.\n"
-        "Дальше здесь появятся подписка, устройства и скидка."
-    )
-
 
 def create_dispatcher() -> Dispatcher:
-    """Собрать Dispatcher и подключить роутеры."""
+    """Собрать Dispatcher. Новый раздел добавляется одной строкой."""
 
     dispatcher = Dispatcher()
-    dispatcher.include_router(router)
+    dispatcher.include_router(start_handler.router)
+    dispatcher.include_router(subscription_handler.router)
+    dispatcher.include_router(devices_handler.router)
+    dispatcher.include_router(reissue_handler.router)
+    dispatcher.include_router(servers_handler.router)
+    # Общий текстовый роутер всегда последний.
+    dispatcher.include_router(text_handler.router)
     return dispatcher
 
 
-def configure_logging(level: str) -> None:
-    """Настроить единый формат логов для консоли."""
+async def _outbox_loop(notifications: NotificationService, bot: Bot) -> None:
+    """Доставлять очередь: чаще, когда есть что отправлять."""
 
-    logging.basicConfig(
-        level=level.upper(),
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
-    # aiogram на INFO печатает каждое обновление — это шумно.
-    logging.getLogger("aiogram.event").setLevel(logging.WARNING)
+    while True:
+        try:
+            result = await notifications.deliver(bot)
+        except Exception:
+            logger.exception("Очередь уведомлений: ошибка")
+            await asyncio.sleep(10)
+            continue
+        await asyncio.sleep(2 if result["claimed"] else 10)
+
+
+async def _sync_loop(
+    remnawave: RemnawaveClient,
+    db: Database,
+    interval: int,
+) -> None:
+    """Обновлять кэш подписок для напоминаний и монитора устройств."""
+
+    while True:
+        try:
+            await sync_subscriptions(remnawave, db)
+        except Exception:
+            logger.exception("Синхронизация подписок не удалась")
+        await asyncio.sleep(interval)
+
+
+async def _reminders_loop(service: ReminderService, interval: int) -> None:
+    """Напоминания о сроке и трафике."""
+
+    await asyncio.sleep(60)
+    while True:
+        try:
+            result = await service.run_once()
+            if result["queued"]:
+                logger.info("Напоминания: %s", result)
+        except Exception:
+            logger.exception("Напоминания: ошибка")
+        await asyncio.sleep(interval)
+
+
+async def _devices_loop(service: DeviceMonitorService, interval: int) -> None:
+    """Поиск новых устройств."""
+
+    await asyncio.sleep(90)
+    while True:
+        try:
+            result = await service.run_once()
+            if result["new"]:
+                logger.info("Новые устройства: %s", result)
+        except Exception:
+            logger.exception("Монитор устройств: ошибка")
+        await asyncio.sleep(interval)
+
+
+async def _nodes_loop(service: NodeMonitorService, interval: int) -> None:
+    """Проверка доступности нод."""
+
+    await asyncio.sleep(30)
+    while True:
+        try:
+            await service.run_once()
+        except Exception:
+            logger.exception("Монитор нод: ошибка")
+        await asyncio.sleep(interval)
+
+
+async def _stop(tasks: list[asyncio.Task[None]]) -> None:
+    """Остановить фоновые задачи и дождаться их завершения."""
+
+    for task in tasks:
+        task.cancel()
+    for task in tasks:
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
 
 
 async def main() -> None:
-    """Запустить бота и держать его до остановки процесса."""
+    """Работать до Ctrl+C."""
 
-    settings = Settings()
-    configure_logging(settings.log_level)
+    # Значения приходят из .env, mypy об этом не знает.
+    settings = Settings()  # type: ignore[call-arg]
+    setup_logging(settings.log_level)
+
+    db = Database(settings)
+    await db.start()
+
+    remnawave = RemnawaveClient(settings)
+    notifications = NotificationService(db, settings)
+    reminders = ReminderService(db, settings, notifications)
+    device_monitor = DeviceMonitorService(db, settings, remnawave, notifications)
+    node_monitor = NodeMonitorService(db, settings, remnawave, notifications)
+    nodes_cache = NodesCache(settings.nodes_cache_ttl_seconds)
 
     bot = Bot(token=settings.telegram_bot_token)
     dispatcher = create_dispatcher()
+    # aiogram подставляет эти объекты в обработчики по имени аргумента.
+    dispatcher["db"] = db
+    dispatcher["settings"] = settings
+    dispatcher["remnawave"] = remnawave
+    dispatcher["nodes_cache"] = nodes_cache
+
+    tasks: list[asyncio.Task[None]] = [
+        asyncio.create_task(_outbox_loop(notifications, bot)),
+        asyncio.create_task(
+            _sync_loop(
+                remnawave,
+                db,
+                settings.subscriptions_sync_interval_seconds,
+            )
+        ),
+        asyncio.create_task(
+            _reminders_loop(reminders, settings.reminder_check_interval_seconds)
+        ),
+        asyncio.create_task(
+            _devices_loop(
+                device_monitor,
+                settings.new_device_check_interval_seconds,
+            )
+        ),
+        asyncio.create_task(
+            _nodes_loop(node_monitor, settings.node_monitor_interval_seconds)
+        ),
+    ]
 
     try:
-        # Удаляем webhook: иначе Telegram не отдаст обновления через getUpdates.
         await bot.delete_webhook(drop_pending_updates=False)
-        logger.info("Бот запущен, начинаю получать обновления")
+        logger.info("Бот запущен, получаю обновления")
         await dispatcher.start_polling(bot)
     finally:
-        # Закрываем HTTP-сессию, чтобы не оставлять висящие соединения.
+        await _stop(tasks)
         await bot.session.close()
+        await remnawave.close()
+        await db.close()
         logger.info("Бот остановлен")
 
 
 if __name__ == "__main__":
-    try:
+    with contextlib.suppress(KeyboardInterrupt, SystemExit):
         asyncio.run(main())
-    except (KeyboardInterrupt, SystemExit):
-        # Ctrl+C — штатная остановка, без трассировки в консоли.
-        pass

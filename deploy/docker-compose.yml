@@ -1,0 +1,78 @@
+# Самодостаточный запуск: бот + PostgreSQL.
+#
+#   docker compose up -d                 — первый запуск
+#   docker compose pull && docker compose up -d   — обновление
+#
+# Имя проекта зафиксировано, поэтому контейнеры, сеть и том создаются
+# с одинаковыми именами независимо от каталога, где лежит этот файл.
+name: vpn-bot
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: vpn-bot-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-vpn_bot}
+      POSTGRES_USER: ${DB_USER:-vpn_bot}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Заполните DB_PASSWORD в .env}
+    volumes:
+      # Данные в именованном томе: путь не зависит от каталога compose-файла.
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    logging: *default-logging
+
+  bot:
+    # Образ собирается в CI и публикуется в GHCR.
+    image: ${BOT_IMAGE:-ghcr.io/rusas161rus/vpn-bot:latest}
+    container_name: vpn-bot
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      # Бот читает настройки из /app/.env — это тот же файл, что рядом с compose.
+      - ${ENV_FILE:-./.env}:/app/.env:ro
+    environment:
+      # Внутри docker-сети база доступна по имени сервиса и без TLS.
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME:-vpn_bot}
+      DB_USER: ${DB_USER:-vpn_bot}
+      DB_PASSWORD: ${DB_PASSWORD:?Заполните DB_PASSWORD в .env}
+      DB_SSLMODE: disable
+    # Бот ничего не пишет на диск: логи идут в stdout.
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.50
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.healthcheck"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    logging: *default-logging
+
+volumes:
+  pgdata:
+    name: vpn-bot-pgdata
+
+networks:
+  default:
+    name: vpn-bot-net
