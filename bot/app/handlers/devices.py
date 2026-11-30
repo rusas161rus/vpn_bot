@@ -396,9 +396,12 @@ async def ask_delete_device(
 
     message = message_of(callback)
     if message is not None:
+        os_version = str(device.get("osVersion") or "").strip() or "—"
         await message.answer(
             messages.DELETE_DEVICE_CONFIRM.format(
+                title=html.escape(title(selected)),
                 name=html.escape(device_name(device)),
+                os=html.escape(os_version),
                 hwid=html.escape(hwid),
             ),
             parse_mode="HTML",

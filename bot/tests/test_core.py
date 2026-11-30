@@ -614,6 +614,18 @@ def test_node_transition_recovery() -> None:
     )
 
 
+def test_delete_device_confirmation_explains_reappearance() -> None:
+    text = messages.DELETE_DEVICE_CONFIRM.format(
+        title="budnikov_ra",
+        name="Android / SM-A566E",
+        os="17",
+        hwid="609ae440ba834f6c",
+    )
+    assert "пропадёт только из базы VPN" in text
+    assert "Перевыпустить подписку" in text
+    assert "609ae440ba834f6c" in text
+
+
 def test_reissue_confirmation_promises_new_link() -> None:
     text = messages.REISSUE_CONFIRM.format(title="budnikov_ra")
     assert "Старая ссылка подписки перестанет работать" in text
