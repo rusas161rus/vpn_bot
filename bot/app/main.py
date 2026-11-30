@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import time
+from datetime import UTC, datetime
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.session.aiohttp import AiohttpSession
@@ -134,6 +136,61 @@ async def _nodes_loop(service: NodeMonitorService, interval: int) -> None:
         await asyncio.sleep(interval)
 
 
+async def _config_loop(webapi: WebApiClient, db: Database, interval: int) -> None:
+    """Забирать флаги из админки кабинета.
+
+    Веб недоступен — не меняем ничего: бот работает с последними
+    известными значениями из своей БД (fail-open).
+    """
+
+    await asyncio.sleep(30)
+    while True:
+        try:
+            config = await webapi.fetch_config()
+            if config is not None:
+                flags = config.get("flags") or {}
+                changed: list[str] = []
+                for name in ("reissue", "device_monitor"):
+                    value = flags.get(name)
+                    if not isinstance(value, bool):
+                        continue
+                    if value != await db.feature_enabled(name):
+                        await db.set_feature_flag(name, value)
+                        changed.append(f"{name}={value}")
+                if changed:
+                    logger.info("Флаги из кабинета: %s", ", ".join(changed))
+        except Exception:
+            logger.exception("Опрос флагов кабинета не удался")
+        await asyncio.sleep(interval)
+
+
+async def _heartbeat_loop(
+    webapi: WebApiClient,
+    db: Database,
+    settings: Settings,
+    started_at: float,
+) -> None:
+    """Раз в 5 минут отправлять в кабинет пульс для админки."""
+
+    await asyncio.sleep(60)
+    while True:
+        try:
+            stats = await db.subscription_stats()
+            payload = {
+                "version": settings.app_version,
+                "subscriptions": stats["subscriptions"],
+                "active": stats["active"],
+                "outbox_failed": await db.failed_notifications(),
+                "nodes_online": await db.nodes_online(),
+                "uptime_seconds": int(time.monotonic() - started_at),
+                "sent_at": datetime.now(UTC).isoformat(),
+            }
+            await webapi.send_heartbeat(payload)
+        except Exception:
+            logger.exception("Пульс кабинета не отправлен")
+        await asyncio.sleep(settings.heartbeat_interval_seconds)
+
+
 async def _stop(tasks: list[asyncio.Task[None]]) -> None:
     """Остановить фоновые задачи и дождаться их завершения."""
 
@@ -151,6 +208,7 @@ async def main() -> None:
     settings = Settings()  # type: ignore[call-arg]
     setup_logging(settings.log_level)
 
+    started_at = time.monotonic()
     db = Database(settings)
     await db.start()
 
@@ -207,6 +265,17 @@ async def main() -> None:
         ),
         asyncio.create_task(
             _nodes_loop(node_monitor, settings.node_monitor_interval_seconds)
+        ),
+        asyncio.create_task(
+            _config_loop(webapi, db, settings.config_poll_interval_seconds)
+        ),
+        asyncio.create_task(
+            _heartbeat_loop(
+                webapi,
+                db,
+                settings,
+                started_at,
+            )
         ),
     ]
 

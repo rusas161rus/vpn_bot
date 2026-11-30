@@ -897,3 +897,78 @@ def test_webapi_disabled_without_url(settings: Settings) -> None:
     assert client.enabled is False
     assert asyncio.run(client.confirm_web_login("a" * 32, 1, None)) is False
     asyncio.run(client.close())
+
+
+def test_webapi_fetch_config() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/v1/bot/config"
+        return httpx.Response(
+            200,
+            json={
+                "flags": {"reissue": False, "device_monitor": True},
+                "maintenance": False,
+                "updated_at": "2026-11-30T20:00:00Z",
+            },
+        )
+
+    client = WebApiClient(web_settings(), transport=httpx.MockTransport(handler))
+    config = asyncio.run(client.fetch_config())
+    asyncio.run(client.close())
+
+    assert config is not None
+    assert config["flags"]["reissue"] is False
+
+
+def test_webapi_fetch_config_returns_none_on_error() -> None:
+    def server_error(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500)
+
+    client = WebApiClient(
+        web_settings(),
+        transport=httpx.MockTransport(server_error),
+    )
+    assert asyncio.run(client.fetch_config()) is None
+    asyncio.run(client.close())
+
+
+def test_webapi_fetch_config_survives_network_error() -> None:
+    def broken(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("нет сети", request=request)
+
+    client = WebApiClient(web_settings(), transport=httpx.MockTransport(broken))
+    assert asyncio.run(client.fetch_config()) is None
+    asyncio.run(client.close())
+
+
+def test_webapi_heartbeat_payload() -> None:
+    calls: list[dict[str, object]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/v1/bot/heartbeat"
+        calls.append(json.loads(request.content))
+        return httpx.Response(204)
+
+    client = WebApiClient(web_settings(), transport=httpx.MockTransport(handler))
+    sent = asyncio.run(
+        client.send_heartbeat(
+            {
+                "version": "1.2.0",
+                "subscriptions": 70,
+                "active": 59,
+                "outbox_failed": 2,
+                "nodes_online": 9,
+                "uptime_seconds": 12345,
+            }
+        )
+    )
+    asyncio.run(client.close())
+
+    assert sent is True
+    assert calls[0]["subscriptions"] == 70
+    assert calls[0]["nodes_online"] == 9
+
+
+def test_webapi_heartbeat_disabled_without_url(settings: Settings) -> None:
+    client = WebApiClient(settings)
+    assert asyncio.run(client.send_heartbeat({"version": "1.0"})) is False
+    asyncio.run(client.close())

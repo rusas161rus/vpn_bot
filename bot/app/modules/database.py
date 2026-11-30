@@ -231,6 +231,51 @@ class Database:
         )
         return True if value is None else bool(value)
 
+    async def set_feature_flag(self, feature: str, enabled: bool) -> None:
+        """Записать флаг, пришедший из админки кабинета."""
+
+        await self.pool.execute(
+            """
+            INSERT INTO feature_flags (feature, enabled, updated_at)
+            VALUES ($1, $2, now())
+            ON CONFLICT (feature) DO UPDATE
+               SET enabled    = EXCLUDED.enabled,
+                   updated_at = now()
+            """,
+            feature,
+            enabled,
+        )
+
+    async def subscription_stats(self) -> dict[str, int]:
+        """Сколько подписок в кэше: всего и активных — для пульса."""
+
+        row = await self.pool.fetchrow(
+            """
+            SELECT count(*) AS total,
+                   count(*) FILTER (WHERE status = 'ACTIVE') AS active
+              FROM subscriptions
+            """
+        )
+        if row is None:
+            return {"subscriptions": 0, "active": 0}
+        return {"subscriptions": int(row["total"]), "active": int(row["active"])}
+
+    async def failed_notifications(self) -> int:
+        """Сколько уведомлений сдалось после всех попыток."""
+
+        failed = await self.pool.fetchval(
+            "SELECT count(*) FROM notification_outbox WHERE status = 'failed'"
+        )
+        return int(failed or 0)
+
+    async def nodes_online(self) -> int:
+        """Сколько нод считаются подключёнными по последней проверке."""
+
+        online = await self.pool.fetchval(
+            "SELECT count(*) FROM node_state WHERE is_connected"
+        )
+        return int(online or 0)
+
     async def cleanup_expired_state(
         self,
         *,

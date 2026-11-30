@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 import httpx
 
@@ -96,3 +97,49 @@ class WebApiClient:
 
         logger.warning("Web API: confirm ответил HTTP %s", response.status_code)
         return False
+
+    async def fetch_config(self) -> dict[str, Any] | None:
+        """Флаги бота из кабинета.
+
+        None — API выключен или недоступен. Это не ошибка: бот продолжает
+        работать с последними известными значениями из своей БД.
+        """
+
+        if not self.enabled:
+            return None
+
+        try:
+            response = await self._client.get("/api/v1/bot/config")
+        except httpx.HTTPError as exc:
+            logger.warning("Web API: конфигурация недоступна: %s", exc)
+            return None
+
+        if response.status_code != 200:
+            logger.warning("Web API: config ответил HTTP %s", response.status_code)
+            return None
+
+        try:
+            data = response.json()
+        except ValueError:
+            logger.warning("Web API: config вернул не JSON")
+            return None
+
+        return data if isinstance(data, dict) else None
+
+    async def send_heartbeat(self, payload: dict[str, Any]) -> bool:
+        """Отправить пульс для админки; False — не получилось."""
+
+        if not self.enabled:
+            return False
+
+        try:
+            response = await self._client.post("/api/v1/bot/heartbeat", json=payload)
+        except httpx.HTTPError as exc:
+            logger.warning("Web API: пульс не отправлен: %s", exc)
+            return False
+
+        if response.status_code != 204:
+            logger.warning("Web API: пульс ответил HTTP %s", response.status_code)
+            return False
+
+        return True

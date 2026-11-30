@@ -106,11 +106,16 @@ class Settings(BaseSettings):
     allow_user_reissue: bool = True
     web_app_base_url: str | None = None
 
-    # --- Веб-приложение (скидки), пока не запущено — пусто ---
+    # --- Веб-приложение (кабинет): скидки и вход ---
     web_api_url: str | None = None
     web_api_token: str | None = None
     web_api_timeout_seconds: float = 5.0
     web_api_cache_ttl_seconds: int = 60
+    # Флаги (reissue, device_monitor) из админки кабинета.
+    config_poll_interval_seconds: int = 60
+    # Пульс для админки кабинета.
+    heartbeat_interval_seconds: int = 300
+    app_version: str = "dev"
 
     # --- Уведомления и напоминания ---
     new_device_notifications_enabled: bool = True
