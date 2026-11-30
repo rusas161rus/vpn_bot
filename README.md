@@ -201,14 +201,203 @@ cd bot; mypy app; cd ..
 
 ## Развёртывание
 
-Код живёт в образе, на сервере только два файла — `docker-compose.yml` и `.env`:
+На сервере нужны только два файла — `docker-compose.yml` и `.env`. Код бота
+живёт в образе, который собирает CI. Ниже боевые примеры: скопировать,
+заменить помеченные значения, запустить.
 
-```bash
-docker compose up -d                     # первый запуск
-docker compose pull && docker compose up -d   # обновление
+### `docker-compose.yml`
+
+Эталон лежит в [deploy/docker-compose.yml](deploy/docker-compose.yml) —
+можно копировать как есть.
+
+```yaml
+name: vpn-bot
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: vpn-bot-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-vpn_bot}
+      POSTGRES_USER: ${DB_USER:-vpn_bot}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Заполните DB_PASSWORD в .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    logging: *default-logging
+
+  bot:
+    image: ${BOT_IMAGE:-ghcr.io/rusas161rus/vpn-bot:latest}
+    container_name: vpn-bot
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ${ENV_FILE:-./.env}:/app/.env:ro
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME:-vpn_bot}
+      DB_USER: ${DB_USER:-vpn_bot}
+      DB_PASSWORD: ${DB_PASSWORD:?Заполните DB_PASSWORD в .env}
+      DB_SSLMODE: disable
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.50
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.healthcheck"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    logging: *default-logging
+
+volumes:
+  pgdata:
+    name: vpn-bot-pgdata
+
+networks:
+  default:
+    name: vpn-bot-net
 ```
 
-Подробности, откат, бэкап базы и типовые ошибки — [deploy/README.md](deploy/README.md).
+### `.env`
+
+Полный рабочий пример. Значения, которые нужно заменить, помечены
+`замените`. Базовая точка — [deploy/.env.example](deploy/.env.example).
+
+```dotenv
+# --- Образ ---
+BOT_IMAGE=ghcr.io/rusas161rus/vpn-bot:latest
+ENV_FILE=./.env
+
+# --- Telegram ---
+TELEGRAM_BOT_TOKEN=123456789:AAH-пример-замените-на-токен-бота
+TELEGRAM_ADMIN_CHAT_ID=123456789
+ADMIN_TELEGRAM_IDS=123456789
+TELEGRAM_PROXY_URL=
+TELEGRAM_ID_COOLDOWN_SECONDS=300
+
+# --- PostgreSQL ---
+DB_NAME=vpn_bot
+DB_USER=vpn_bot
+DB_PASSWORD=VpnBot-2026-замените
+DB_MIN_POOL=1
+DB_MAX_POOL=10
+# DB_HOST, DB_PORT, DB_SSLMODE задаёт compose: postgres:5432, disable
+
+# --- Remnawave ---
+REMNAWAVE_BASE_URL=https://panel.example.com
+REMNAWAVE_API_TOKEN=rw_api_замените_на_сервисный_токен
+REMNAWAVE_VERIFY_TLS=true
+REMNAWAVE_USERS_CACHE_TTL_SECONDS=300
+REMNAWAVE_GET_MAX_ATTEMPTS=3
+REMNAWAVE_RETRY_BASE_SECONDS=0.5
+REMNAWAVE_MAX_PAGES=100
+# одной строкой: так значение читают и Compose, и бот
+REMNAWAVE_NODE_MAP='{"vps-msk-1": {"uuid": "7f3d2c1a-9b8e-4f6a-8c1d-2e3f4a5b6c7d", "name": "🇷🇺 Москва — основной сервер"}, "vps-ams-1": {"uuid": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", "name": "🇳🇱 Нидерланды"}}'
+
+# --- Доступ ---
+REQUIRE_ACTIVE_SUBSCRIPTION=true
+ALLOW_USER_REISSUE=true
+SUPPORT_EMAIL=support@example.com
+WEB_APP_BASE_URL=
+
+# --- Скидки: появятся вместе с личным кабинетом ---
+WEB_API_URL=
+WEB_API_TOKEN=
+WEB_API_TIMEOUT_SECONDS=5
+WEB_API_CACHE_TTL_SECONDS=60
+
+# --- Уведомления и напоминания ---
+NEW_DEVICE_NOTIFICATIONS_ENABLED=true
+NEW_DEVICE_CHECK_INTERVAL_SECONDS=300
+REMINDERS_ENABLED=true
+REMINDER_CHECK_INTERVAL_SECONDS=21600
+SUBSCRIPTION_EXPIRY_REMINDER_DAYS=7,3,1
+TRAFFIC_USAGE_REMINDER_PERCENT=80,95
+SUBSCRIPTIONS_SYNC_INTERVAL_SECONDS=1800
+DEVICE_MONITOR_BATCH_SIZE=250
+
+# --- Доступность нод ---
+NODE_MONITOR_ENABLED=true
+NODE_MONITOR_INTERVAL_SECONDS=60
+NODE_DOWN_THRESHOLD_CHECKS=3
+NODES_CACHE_TTL_SECONDS=30
+
+# --- Очередь ---
+OUTBOX_MAX_ATTEMPTS=8
+OUTBOX_RETRY_BASE_SECONDS=15
+OUTBOX_BATCH_SIZE=20
+
+# --- Хранение и мониторинг ---
+AUDIT_RETENTION_DAYS=30
+OUTBOX_RETENTION_DAYS=30
+MONITORING_ENABLED=false
+
+# --- Прочее ---
+LOG_LEVEL=INFO
+TZ=Europe/Moscow
+```
+
+### Что заменить перед запуском
+
+| Переменная | Откуда взять |
+|---|---|
+| `TELEGRAM_BOT_TOKEN` | [@BotFather](https://t.me/BotFather) → `/newbot` |
+| `TELEGRAM_ADMIN_CHAT_ID` | ваш ID: написать боту `/id` или узнать у [@userinfobot](https://t.me/userinfobot) |
+| `ADMIN_TELEGRAM_IDS` | ID администраторов через запятую |
+| `DB_PASSWORD` | придумать; менять только вместе с томом (см. `deploy/README.md`) |
+| `REMNAWAVE_BASE_URL` | адрес панели, без слэша на конце |
+| `REMNAWAVE_API_TOKEN` | Remnawave → API Tokens, сервисный токен |
+| `REMNAWAVE_NODE_MAP` | UUID нод из Remnawave → Nodes |
+
+### Проверка и запуск
+
+```bash
+chmod 600 .env                  # на сервере: только владелец читает секреты
+docker compose config > /dev/null   # проверить подстановку переменных
+docker compose up -d
+docker compose ps               # postgres healthy, bot running
+docker compose logs -f bot
+```
+
+В логах должно быть:
+
+```
+INFO Применена миграция 0001_core.sql
+INFO PostgreSQL подключён: postgres:5432/vpn_bot
+INFO Кэш подписок обновлён: 3120
+INFO Бот запущен, получаю обновления
+```
+
+### Обновление и откат
+
+```bash
+docker compose pull && docker compose up -d           # новая версия
+BOT_IMAGE=ghcr.io/rusas161rus/vpn-bot:sha-a1b2c3d docker compose up -d   # откат
+```
+
+Полный runbook — запуск, бэкап базы, смена пароля, типовые ошибки —
+в [deploy/README.md](deploy/README.md).
 
 ## Структура
 
