@@ -147,7 +147,7 @@ def test_format_device_list_with_note() -> None:
     assert "IP: —" in text
     assert "Добавлено: <code>01.11.2026 13:00 MSK</code>" in text
     assert "Обновлено: <code>29.11.2026 17:39 MSK</code>" in text
-    assert "Примечание: Ноутбук" in text
+    assert "Примечание: <code>Ноутбук</code>" in text
 
 
 def test_format_datetime_zone_suffix() -> None:

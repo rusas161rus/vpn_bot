@@ -105,7 +105,7 @@ DEVICE_ADDED = "Добавлено: <code>{value}</code>"
 
 DEVICE_UPDATED = "Обновлено: <code>{value}</code>"
 
-DEVICE_NOTE_LINE = "Примечание: {note}"
+DEVICE_NOTE_LINE = "Примечание: <code>{note}</code>"
 
 NOTE_PROMPT = (
     "Отправьте примечание для устройства «{name}» одним сообщением.\n"
