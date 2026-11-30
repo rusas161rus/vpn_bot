@@ -35,21 +35,6 @@ def device_name(device: dict[str, Any]) -> str:
     return f"Устройство {hwid[:8]}" if hwid else "Неизвестное устройство"
 
 
-def device_header(device: dict[str, Any]) -> str:
-    """Заголовок карточки: 'Windows / Win11-PK-1_x86_64'."""
-
-    platform = str(device.get("platform") or "").strip()
-    model = str(device.get("deviceModel") or "").strip()
-
-    if platform and model:
-        return f"{platform} / {model}"
-    if model:
-        return model
-    if platform:
-        return platform
-    return device_name(device)
-
-
 def device_ip(device: dict[str, Any]) -> str:
     """IP последнего подключения или прочерк."""
 
@@ -90,14 +75,29 @@ def format_device_block(
     device: dict[str, Any],
     note: str | None,
 ) -> str:
-    """Одна карточка: OS, приложение, IP, HWID, даты добавления и обновления."""
+    """Одна карточка: значения в <code>, чтобы их можно было скопировать тапом."""
 
-    lines = [
-        messages.DEVICE_HEADER.format(
+    platform = _field(device, "platform")
+    model = _field(device, "deviceModel")
+
+    if platform and model:
+        title = messages.DEVICE_HEADER_PAIR.format(
             index=index,
-            title=html.escape(device_header(device)),
+            label=html.escape(platform),
+            value=html.escape(model),
         )
-    ]
+    elif model or platform:
+        title = messages.DEVICE_HEADER_SINGLE.format(
+            index=index,
+            value=html.escape(model or platform),
+        )
+    else:
+        title = messages.DEVICE_HEADER_PLAIN.format(
+            index=index,
+            title=html.escape(device_name(device)),
+        )
+
+    lines = [title]
 
     os_version = _field(device, "osVersion")
     if os_version:
@@ -107,7 +107,12 @@ def format_device_block(
     if application:
         lines.append(messages.DEVICE_APP.format(value=html.escape(application)))
 
-    lines.append(messages.DEVICE_IP.format(value=html.escape(device_ip(device))))
+    ip_address = _field(device, "requestIp")
+    if ip_address:
+        lines.append(messages.DEVICE_IP.format(value=html.escape(ip_address)))
+    else:
+        lines.append(messages.DEVICE_IP_EMPTY)
+
     lines.append(messages.DEVICE_HWID.format(value=html.escape(_field(device, "hwid"))))
     lines.append(
         messages.DEVICE_ADDED.format(

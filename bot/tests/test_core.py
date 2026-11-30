@@ -16,7 +16,12 @@ from app.modules.node_monitor import node_transition
 from app.modules.nodes import NodesCache, NodesSnapshot, format_nodes
 from app.modules.reminders import days_left, next_cycle, traffic_percent
 from app.modules.remnawave import RemnawaveError
-from app.modules.subscriptions import format_card, humanize_bytes, is_active
+from app.modules.subscriptions import (
+    format_card,
+    format_datetime,
+    humanize_bytes,
+    is_active,
+)
 from app.modules.sync import row_from_user
 from app.modules.ui import is_not_modified
 
@@ -31,6 +36,7 @@ DEVICES = [
         "osVersion": "14",
         "requestIp": "203.0.113.5",
         "createdAt": "2026-11-01T10:00:00Z",
+        "updatedAt": "2026-11-29T14:39:00Z",
     },
     {
         "hwid": "hw2abcdef",
@@ -38,6 +44,7 @@ DEVICES = [
         "osVersion": "18.1",
         "requestIp": None,
         "createdAt": "2026-11-20T18:30:00Z",
+        "updatedAt": "2026-11-30T08:00:00Z",
         "userAgent": "Happ/3.0.0",
     },
 ]
@@ -129,8 +136,26 @@ def test_find_device_checks_hwid_prefix() -> None:
 def test_format_device_list_with_note() -> None:
     text = format_device_list("ivan", DEVICES, {"hw1abcdef": "Ноутбук"})
     assert "Всего: 2" in text
-    assert "Примечание: Ноутбук" in text
+    assert "1. Android: <code>Pixel 7</code>" in text
+    assert "OS: <code>14</code>" in text
+    assert "Приложение: <code>Happ/3.0.0</code>" in text
     assert "IP: —" in text
+    assert "Добавлено: <code>01.11.2026 13:00 MSK</code>" in text
+    assert "Обновлено: <code>29.11.2026 17:39 MSK</code>" in text
+    assert "Примечание: Ноутбук" in text
+
+
+def test_format_datetime_zone_suffix() -> None:
+    assert format_datetime("2026-11-29T14:39:00Z", with_zone=True) == (
+        "29.11.2026 17:39 MSK"
+    )
+    assert format_datetime(None, with_zone=True) == "—"
+
+
+def test_device_list_truncates_long_lists() -> None:
+    many = [dict(DEVICES[0], hwid=f"hw{index}") for index in range(25)]
+    text = format_device_list("ivan", many, {})
+    assert "…и ещё 5" in text
 
 
 # --- Доступ ---

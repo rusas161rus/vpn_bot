@@ -77,19 +77,25 @@ DEVICES_EMPTY = (
 
 DEVICES_TRUNCATED = "…и ещё {rest} — не поместились в сообщение."
 
-DEVICE_HEADER = "{index}. {title}"
+DEVICE_HEADER_PAIR = "{index}. {label}: <code>{value}</code>"
 
-DEVICE_OS = "OS: {value}"
+DEVICE_HEADER_SINGLE = "{index}. <code>{value}</code>"
 
-DEVICE_APP = "Приложение: {value}"
+DEVICE_HEADER_PLAIN = "{index}. {title}"
 
-DEVICE_IP = "IP: {value}"
+DEVICE_OS = "OS: <code>{value}</code>"
 
-DEVICE_HWID = "HWID: {value}"
+DEVICE_APP = "Приложение: <code>{value}</code>"
 
-DEVICE_ADDED = "Добавлено: {value}"
+DEVICE_IP = "IP: <code>{value}</code>"
 
-DEVICE_UPDATED = "Обновлено: {value}"
+DEVICE_IP_EMPTY = "IP: —"
+
+DEVICE_HWID = "HWID: <code>{value}</code>"
+
+DEVICE_ADDED = "Добавлено: <code>{value}</code>"
+
+DEVICE_UPDATED = "Обновлено: <code>{value}</code>"
 
 DEVICE_NOTE_LINE = "Примечание: {note}"
 
