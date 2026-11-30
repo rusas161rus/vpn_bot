@@ -200,9 +200,7 @@ def format_nodes(
     blocks.append(messages.SERVERS_ONLINE_TOTAL.format(total=total_online))
     # Нагрузку показываем только по доступным нодам: у упавшей её нет.
     load_speeds = {
-        uuid: speed
-        for uuid, speed in (speeds or {}).items()
-        if uuid in connected_uuids
+        uuid: speed for uuid, speed in (speeds or {}).items() if uuid in connected_uuids
     }
     blocks.append(_load_block(settings, load_speeds))
     blocks.append(

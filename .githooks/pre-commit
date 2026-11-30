@@ -1,24 +1,46 @@
 #!/bin/sh
-# Блокирует коммит, если часть изменений осталась вне его.
+# Локальные проверки перед коммитом.
 #
-# Причина: трижды в коммит попадал один файл и не попадал связанный с ним
-# другой (код обновлён, тесты или зависимый модуль — нет). CI это ловил,
-# но только после пуша.
+# 1. Не даёт закоммитить, если часть изменений осталась вне коммита:
+#    так уже трижды уезжал код, где один файл обновлён, а связанный — нет.
+# 2. Если ruff доступен, проверяет линтер и форматирование: CI гоняет то же
+#    самое, поэтому расхождение лучше увидеть до пуша.
 #
 # Подключение (один раз):
 #   git config core.hooksPath .githooks
 #
-# Сознательно частичный коммит: git commit --no-verify
+# Осознанно частичный коммит: git commit --no-verify
 
-dirty=$(git status --porcelain | grep -E '^( M| D| R|\?\?)' || true)
+unstaged=$(git diff --name-only)
+untracked=$(git ls-files --others --exclude-standard)
 
-if [ -n "$dirty" ]; then
+if [ -n "$unstaged" ] || [ -n "$untracked" ]; then
     echo "В коммит не попадут изменения:"
-    echo "$dirty"
+    [ -n "$unstaged" ] && echo "$unstaged"
+    [ -n "$untracked" ] && echo "$untracked"
     echo
     echo "Добавьте их: git add -A"
     echo "Или закоммитьте осознанно: git commit --no-verify"
     exit 1
+fi
+
+if [ -x ".venv/Scripts/ruff.exe" ]; then
+    RUFF=".venv/Scripts/ruff.exe"
+elif [ -x ".venv/bin/ruff" ]; then
+    RUFF=".venv/bin/ruff"
+elif command -v ruff >/dev/null 2>&1; then
+    RUFF="ruff"
+else
+    RUFF=""
+fi
+
+if [ -n "$RUFF" ]; then
+    "$RUFF" check bot || exit 1
+    "$RUFF" format --check bot || {
+        echo
+        echo "Форматирование не совпадает. Запустите: ruff format bot"
+        exit 1
+    }
 fi
 
 exit 0
