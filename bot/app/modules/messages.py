@@ -50,17 +50,25 @@ TELEGRAM_ID_COOLDOWN_TEMPLATE = (
 
 PICK_SUBSCRIPTION_TEXT = "У вас несколько подписок. Выберите нужную:"
 
-SUBSCRIPTION_CARD_HEADER = "<b>Подписка «{title}»</b>"
+SUBSCRIPTION_TITLE = "🔗 <b>Моя подписка</b>"
 
-SUBSCRIPTION_STATUS_TEMPLATE = "Статус: {status}"
+SUBSCRIPTION_NAME = "Подписка: <code>{value}</code>"
 
-SUBSCRIPTION_EXPIRE_TEMPLATE = "Действует до: {expire}"
+SUBSCRIPTION_STATUS = "Статус: <code>{value}</code>"
 
-SUBSCRIPTION_TRAFFIC_TEMPLATE = "Трафик: {used} из {limit}"
+SUBSCRIPTION_EXPIRE = "Действует до: <code>{value}</code>"
 
-SUBSCRIPTION_TRAFFIC_UNLIMITED = "Трафик: {used} (без ограничений)"
+SUBSCRIPTION_LIMIT = "Лимит: <code>{value}</code>"
 
-SUBSCRIPTION_LINK_TEMPLATE = "Ссылка: {url}"
+SUBSCRIPTION_LIMIT_UNLIMITED = "Лимит: без ограничений"
+
+SUBSCRIPTION_USED = "Использовано: <code>{value}</code>"
+
+SUBSCRIPTION_LINK_TITLE = "<b>Ссылка подписки:</b>"
+
+SUBSCRIPTION_LINK_VALUE = "<code>{value}</code>"
+
+SUBSCRIPTION_LINK_WARNING = "Не передавайте эту ссылку другим людям."
 
 SUBSCRIPTION_NO_LINK = "Ссылка: недоступна"
 

@@ -10,13 +10,6 @@ from app.modules import messages
 
 MSK = timezone(timedelta(hours=3), name="MSK")
 
-STATUS_LABELS = {
-    "ACTIVE": "активна",
-    "DISABLED": "отключена",
-    "LIMITED": "лимит исчерпан",
-    "EXPIRED": "истекла",
-}
-
 _BYTE_UNITS = ("Б", "КБ", "МБ", "ГБ", "ТБ")
 
 
@@ -34,15 +27,6 @@ def title(user: dict[str, Any]) -> str:
         return username
     short_uuid = str(user.get("shortUuid") or "").strip()
     return short_uuid[:8] if short_uuid else "без имени"
-
-
-def status_label(user: dict[str, Any]) -> str:
-    """Русская подпись статуса; неизвестный статус показываем как есть."""
-
-    raw = str(user.get("status") or "").strip()
-    if not raw:
-        return "неизвестно"
-    return STATUS_LABELS.get(raw.upper(), raw.lower())
 
 
 def format_datetime(value: Any, *, with_zone: bool = False) -> str:
@@ -86,34 +70,32 @@ def format_card(user: dict[str, Any]) -> str:
     traffic = user.get("userTraffic") or {}
     limit = user.get("trafficLimitBytes")
     used = traffic.get("usedTrafficBytes")
+    status = str(user.get("status") or "").strip().upper() or "—"
 
     lines = [
-        messages.SUBSCRIPTION_CARD_HEADER.format(title=html.escape(title(user))),
-        messages.SUBSCRIPTION_STATUS_TEMPLATE.format(
-            status=html.escape(status_label(user))
-        ),
-        messages.SUBSCRIPTION_EXPIRE_TEMPLATE.format(
-            expire=format_datetime(user.get("expireAt"))
+        messages.SUBSCRIPTION_TITLE,
+        "",
+        messages.SUBSCRIPTION_NAME.format(value=html.escape(title(user))),
+        messages.SUBSCRIPTION_STATUS.format(value=html.escape(status)),
+        messages.SUBSCRIPTION_EXPIRE.format(
+            value=format_datetime(user.get("expireAt"), with_zone=True)
         ),
     ]
 
     if limit:
-        lines.append(
-            messages.SUBSCRIPTION_TRAFFIC_TEMPLATE.format(
-                used=humanize_bytes(used),
-                limit=humanize_bytes(limit),
-            )
-        )
+        lines.append(messages.SUBSCRIPTION_LIMIT.format(value=humanize_bytes(limit)))
     else:
-        lines.append(
-            messages.SUBSCRIPTION_TRAFFIC_UNLIMITED.format(
-                used=humanize_bytes(used),
-            )
-        )
+        lines.append(messages.SUBSCRIPTION_LIMIT_UNLIMITED)
+
+    lines.append(messages.SUBSCRIPTION_USED.format(value=humanize_bytes(used)))
 
     url = str(user.get("subscriptionUrl") or "").strip()
+    lines.append("")
     if url:
-        lines.append(messages.SUBSCRIPTION_LINK_TEMPLATE.format(url=html.escape(url)))
+        lines.append(messages.SUBSCRIPTION_LINK_TITLE)
+        lines.append(messages.SUBSCRIPTION_LINK_VALUE.format(value=html.escape(url)))
+        lines.append("")
+        lines.append(messages.SUBSCRIPTION_LINK_WARNING)
     else:
         lines.append(messages.SUBSCRIPTION_NO_LINK)
 

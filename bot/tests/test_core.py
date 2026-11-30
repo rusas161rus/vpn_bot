@@ -114,9 +114,14 @@ def test_format_card_escapes_and_handles_unlimited() -> None:
             "subscriptionUrl": "https://sub.test/a?x=1&y=2",
         }
     )
-    assert "ivan&lt;&amp;&gt;" in card
-    assert "без ограничений" in card
-    assert "x=1&amp;y=2" in card
+    assert "Подписка: <code>ivan&lt;&amp;&gt;</code>" in card
+    assert "Статус: <code>ACTIVE</code>" in card
+    assert "Действует до: <code>01.01.2027 00:00 MSK</code>" in card
+    assert "Лимит: без ограничений" in card
+    assert "Использовано: <code>1.00 МБ</code>" in card
+    assert "Ссылка подписки:" in card
+    assert "<code>https://sub.test/a?x=1&amp;y=2</code>" in card
+    assert "Не передавайте эту ссылку другим людям." in card
 
 
 # --- Устройства ---
