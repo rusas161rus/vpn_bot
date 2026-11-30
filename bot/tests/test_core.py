@@ -11,7 +11,7 @@ from aiogram.types import CallbackQuery, Chat, Message
 from app.config import Settings, _parse_node_map
 from app.middleware import PrivateChatMiddleware, chat_type_of
 from app.modules.access import for_feature
-from app.modules.device_monitor import missing_hwids, new_hwids
+from app.modules.device_monitor import missing_hwids
 from app.modules.devices import (
     device_limit,
     device_name,
@@ -25,7 +25,6 @@ from app.modules.node_traffic import (
     NodeTrafficTracker,
     interface_speed,
     mbps,
-    parse_bytes,
 )
 from app.modules.nodes import (
     NodesCache,
@@ -385,9 +384,6 @@ def test_load_columns_are_aligned() -> None:
 
 
 def test_parse_bytes_and_mbps() -> None:
-    assert parse_bytes("1024") == 1024
-    assert parse_bytes(None) == 0
-    assert parse_bytes("мусор") == 0
     assert mbps(1_000_000, 1.0) == 8.0
     assert mbps(-1, 1.0) is None
     assert mbps(1_000_000, 0) is None
@@ -606,9 +602,9 @@ def test_node_transition_recovery() -> None:
     )
 
 
-def test_device_sets() -> None:
-    assert new_hwids({"a"}, {"a", "b"}) == {"b"}
+def test_missing_hwids() -> None:
     assert missing_hwids({"a", "b"}, {"a"}) == {"b"}
+    assert missing_hwids({"a"}, {"a", "b"}) == set()
 
 
 def test_sync_row_from_user() -> None:

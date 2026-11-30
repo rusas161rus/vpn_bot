@@ -15,12 +15,6 @@ from app.modules.remnawave import RemnawaveClient, RemnawaveError
 logger = logging.getLogger(__name__)
 
 
-def new_hwids(known: set[str], current: set[str]) -> set[str]:
-    """HWID, которых не было в прошлом снимке."""
-
-    return current - known
-
-
 def missing_hwids(known: set[str], current: set[str]) -> set[str]:
     """HWID, которые были и исчезли."""
 
@@ -50,6 +44,10 @@ class DeviceMonitorService:
         """Один проход: либо базовая линия, либо порция активных подписок."""
 
         if not self._settings.new_device_notifications_enabled:
+            return {"checked": 0, "new": 0}
+
+        # Оперативный выключатель из feature_flags: можно снять без рестарта.
+        if not await self._db.feature_enabled("device_monitor"):
             return {"checked": 0, "new": 0}
 
         baseline = await self._db.baseline_completed()

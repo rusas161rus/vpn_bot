@@ -96,7 +96,6 @@ class Settings(BaseSettings):
     remnawave_base_url: str
     remnawave_api_token: str
     remnawave_verify_tls: bool = True
-    remnawave_users_cache_ttl_seconds: int = 300
     remnawave_get_max_attempts: int = 3
     remnawave_retry_base_seconds: float = 0.5
     remnawave_max_pages: int = 100
@@ -107,7 +106,6 @@ class Settings(BaseSettings):
     # --- Доступ и поведение ---
     require_active_subscription: bool = True
     allow_user_reissue: bool = True
-    support_email: str | None = None
     web_app_base_url: str | None = None
 
     # --- Веб-приложение (скидки), пока не запущено — пусто ---
@@ -148,7 +146,6 @@ class Settings(BaseSettings):
 
     # --- Прочее ---
     log_level: str = "INFO"
-    tz: str = "Europe/Moscow"
 
     @field_validator("remnawave_node_map")
     @classmethod

@@ -53,12 +53,6 @@ def device_ip(device: dict[str, Any]) -> str:
     return str(device.get("requestIp") or "").strip() or "—"
 
 
-def hwid_short(device: dict[str, Any]) -> str:
-    """Первые 8 символов HWID — для callback_data и проверки актуальности."""
-
-    return str(device.get("hwid") or "").strip()[:8]
-
-
 def find_device(
     devices: list[dict[str, Any]],
     index: int,

@@ -162,7 +162,8 @@ REMNAWAVE_NODE_MAP='{
 | Уведомления | `NEW_DEVICE_NOTIFICATIONS_ENABLED`, `NEW_DEVICE_CHECK_INTERVAL_SECONDS`, `REMINDERS_ENABLED`, `REMINDER_CHECK_INTERVAL_SECONDS`, `SUBSCRIPTION_EXPIRY_REMINDER_DAYS`, `TRAFFIC_USAGE_REMINDER_PERCENT`, `SUBSCRIPTIONS_SYNC_INTERVAL_SECONDS`, `DEVICE_MONITOR_BATCH_SIZE` | что и как часто проверять |
 | Ноды | `NODE_MONITOR_ENABLED`, `NODE_MONITOR_INTERVAL_SECONDS`, `NODE_DOWN_THRESHOLD_CHECKS`, `NODES_CACHE_TTL_SECONDS` | мониторинг доступности и кэш списка |
 | Очередь | `OUTBOX_MAX_ATTEMPTS`, `OUTBOX_RETRY_BASE_SECONDS`, `OUTBOX_BATCH_SIZE` | повторы доставки сообщений |
-| Прочее | `LOG_LEVEL`, `TZ` | уровень логов и часовой пояс |
+| Хранение | `AUDIT_RETENTION_DAYS`, `OUTBOX_RETENTION_DAYS` | сколько дней держать журнал и доставленную очередь; очистка раз в час |
+| Прочее | `LOG_LEVEL`, `TZ` | уровень логов; `TZ` задаёт часовой пояс контейнера и время в логах |
 
 ### Зарезервировано на будущее
 
@@ -172,9 +173,8 @@ REMNAWAVE_NODE_MAP='{
 | Переменная | Появится с |
 |---|---|
 | `WEB_API_URL`, `WEB_API_TOKEN`, `WEB_API_TIMEOUT_SECONDS`, `WEB_API_CACHE_TTL_SECONDS` | личным кабинетом со скидками |
-| `WEB_APP_BASE_URL`, `SUPPORT_EMAIL` | кнопкой входа в кабинет и контактом поддержки |
+| `WEB_APP_BASE_URL` | кнопкой входа в кабинет |
 | `MONITORING_ENABLED` | алертами по скорости через Grafana/VictoriaMetrics |
-| `AUDIT_RETENTION_DAYS`, `OUTBOX_RETENTION_DAYS`, `REMNAWAVE_USERS_CACHE_TTL_SECONDS` | очисткой старых записей и кэшем пользователей |
 
 ### Минимальный `.env` для локального запуска
 
@@ -313,7 +313,6 @@ DB_MAX_POOL=10
 REMNAWAVE_BASE_URL=https://panel.example.com
 REMNAWAVE_API_TOKEN=rw_api_замените_на_сервисный_токен
 REMNAWAVE_VERIFY_TLS=true
-REMNAWAVE_USERS_CACHE_TTL_SECONDS=300
 REMNAWAVE_GET_MAX_ATTEMPTS=3
 REMNAWAVE_RETRY_BASE_SECONDS=0.5
 REMNAWAVE_MAX_PAGES=100
@@ -333,7 +332,6 @@ REMNAWAVE_NODE_MAP='{
 # --- Доступ ---
 REQUIRE_ACTIVE_SUBSCRIPTION=true
 ALLOW_USER_REISSUE=true
-SUPPORT_EMAIL=support@example.com
 WEB_APP_BASE_URL=
 
 # --- Скидки: появятся вместе с личным кабинетом ---
@@ -435,7 +433,6 @@ docs/PLAN.md         план развития
 - нет алертов по скорости (>50 Мбит) — появится вместе с Grafana/VictoriaMetrics;
 - нет ИИ-ассистента;
 - раздел «Моя скидка» отвечает «скоро» до запуска личного кабинета;
-- очистка старых записей (retention) заявлена в `.env`, но ещё не включена;
 - бот работает только в личных чатах: сообщения и кнопки из групп полностью
   игнорируются.
 

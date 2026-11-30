@@ -278,6 +278,72 @@ class Database:
         )
         return True if value is None else bool(value)
 
+    async def cleanup_expired_state(
+        self,
+        *,
+        audit_days: int,
+        outbox_days: int,
+    ) -> dict[str, int]:
+        """Удалить просроченные служебные записи и вернуть счётчики.
+
+        Чистятся: журнал аудита, доставленная очередь, отметки напоминаний,
+        отработавшие токены и диалоги, история проверок нод.
+        """
+
+        async with self.pool.acquire() as connection, connection.transaction():
+            results = {
+                "audit": await connection.execute(
+                    """
+                        DELETE FROM audit_events
+                         WHERE created_at < now() - make_interval(days => $1)
+                        """,
+                    audit_days,
+                ),
+                "outbox": await connection.execute(
+                    """
+                        DELETE FROM notification_outbox
+                         WHERE status IN ('sent', 'failed', 'cancelled')
+                           AND updated_at < now() - make_interval(days => $1)
+                        """,
+                    outbox_days,
+                ),
+                "reminders": await connection.execute(
+                    """
+                        DELETE FROM reminder_deliveries
+                         WHERE created_at < now() - make_interval(days => $1)
+                        """,
+                    audit_days,
+                ),
+                "actions": await connection.execute(
+                    """
+                        DELETE FROM pending_actions
+                         WHERE (consumed_at IS NOT NULL OR expires_at < now())
+                           AND created_at < now() - interval '1 day'
+                        """
+                ),
+                "inputs": await connection.execute(
+                    """
+                        DELETE FROM pending_inputs
+                         WHERE expires_at < now() - interval '1 day'
+                        """
+                ),
+                "node_status": await connection.execute(
+                    """
+                        DELETE FROM node_status
+                         WHERE checked_at < now() - make_interval(days => $1)
+                        """,
+                    audit_days,
+                ),
+            }
+
+        def deleted(result: str) -> int:
+            try:
+                return int(result.split()[-1])
+            except (IndexError, ValueError):
+                return 0
+
+        return {name: deleted(result) for name, result in results.items()}
+
     async def audit(
         self,
         *,

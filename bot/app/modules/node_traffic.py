@@ -33,15 +33,6 @@ class NodeSpeed:
     upload_mbps: float
 
 
-def parse_bytes(value: Any) -> int:
-    """Счётчики панели приходят строками: '123456' → 123456."""
-
-    try:
-        return int(float(str(value or "0").strip() or 0))
-    except (TypeError, ValueError):
-        return 0
-
-
 def bytes_per_sec_to_mbps(value: Any) -> float | None:
     """Байты в секунду → Мбит/с; None, если значение не число."""
 

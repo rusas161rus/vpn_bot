@@ -7,6 +7,7 @@ import contextlib
 import logging
 
 from aiogram import Bot, Dispatcher
+from aiogram.client.session.aiohttp import AiohttpSession
 
 from app.config import Settings
 from app.handlers import devices as devices_handler
@@ -73,6 +74,23 @@ async def _sync_loop(
         except Exception:
             logger.exception("Синхронизация подписок не удалась")
         await asyncio.sleep(interval)
+
+
+async def _cleanup_loop(db: Database, settings: Settings) -> None:
+    """Раз в час удалять просроченные служебные записи."""
+
+    await asyncio.sleep(120)
+    while True:
+        try:
+            result = await db.cleanup_expired_state(
+                audit_days=settings.audit_retention_days,
+                outbox_days=settings.outbox_retention_days,
+            )
+            if any(result.values()):
+                logger.info("Очистка старых записей: %s", result)
+        except Exception:
+            logger.exception("Очистка старых записей не удалась")
+        await asyncio.sleep(3600)
 
 
 async def _reminders_loop(service: ReminderService, interval: int) -> None:
@@ -149,7 +167,13 @@ async def main() -> None:
     )
     nodes_cache = NodesCache(settings.nodes_cache_ttl_seconds)
 
-    bot = Bot(token=settings.telegram_bot_token)
+    # Прокси обязателен там, где api.telegram.org недоступен напрямую.
+    session = (
+        AiohttpSession(proxy=settings.telegram_proxy_url)
+        if settings.telegram_proxy_url
+        else AiohttpSession()
+    )
+    bot = Bot(token=settings.telegram_bot_token, session=session)
     dispatcher = create_dispatcher()
     # aiogram подставляет эти объекты в обработчики по имени аргумента.
     dispatcher["db"] = db
@@ -160,6 +184,7 @@ async def main() -> None:
 
     tasks: list[asyncio.Task[None]] = [
         asyncio.create_task(_outbox_loop(notifications, bot)),
+        asyncio.create_task(_cleanup_loop(db, settings)),
         asyncio.create_task(
             _sync_loop(
                 remnawave,
