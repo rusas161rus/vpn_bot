@@ -76,6 +76,7 @@ class Database:
             self._settings.db_port,
             self._settings.db_name,
         )
+        await self.recover_notifications()
 
     async def _connect(self) -> None:
         """Пять попыток с нарастающей паузой: база может стартовать позже."""
@@ -640,6 +641,17 @@ class Database:
     async def claim_notifications(self, limit: int) -> list[dict[str, Any]]:
         """Забрать пачку готовых к отправке сообщений и пометить processing."""
 
+        # Сообщение, застрявшее в processing (падение, зависшая отправка),
+        # возвращаем в очередь: иначе оно не отправится уже никогда.
+        await self.pool.execute(
+            """
+            UPDATE notification_outbox
+               SET status = 'pending', updated_at = now()
+             WHERE status = 'processing'
+               AND updated_at < now() - interval '10 minutes'
+            """
+        )
+
         rows = await self.pool.fetch(
             """
             WITH due AS (
@@ -659,6 +671,24 @@ class Database:
             limit,
         )
         return [dict(row) for row in rows]
+
+    async def recover_notifications(self) -> int:
+        """Вернуть в очередь сообщения, застрявшие в processing при прошлом запуске."""
+
+        result = await self.pool.execute(
+            """
+            UPDATE notification_outbox
+               SET status = 'pending', updated_at = now()
+             WHERE status = 'processing'
+            """
+        )
+        try:
+            recovered = int(result.split()[-1])
+        except (IndexError, ValueError):
+            recovered = 0
+        if recovered:
+            logger.warning("Очередь: возвращено в работу %s сообщений", recovered)
+        return recovered
 
     async def notification_sent(self, notification_id: int) -> None:
         """Отметить успешную доставку."""
