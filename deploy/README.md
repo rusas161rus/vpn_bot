@@ -72,6 +72,10 @@ Compose пересоздаст только контейнер бота, баз�
 
 Физический путь тома: `docker volume inspect vpn-bot-pgdata --format '{{ .Mountpoint }}'`.
 
+Внутри тома данные лежат в `18/docker`: в PostgreSQL 18 переменная `PGDATA`
+включает мажорную версию (`/var/lib/postgresql/18/docker`), поэтому том
+монтируется на `/var/lib/postgresql`, а не на `/var/lib/postgresql/data`.
+
 Если данные нужны в явном каталоге (например, на отдельном диске), в compose
 добавьте:
 
@@ -88,7 +92,50 @@ volumes:
 Это делается только **до** первого запуска: у существующего тома настройка не
 применится.
 
-## 6. Резервная копия
+## 6. Переход с PostgreSQL 17 на 18
+
+Образ 18 изменил путь данных: `PGDATA=/var/lib/postgresql/18/docker`, а том
+объявлен на `/var/lib/postgresql`. Старый том 17 напрямую не подойдёт — нужен
+дамп и восстановление. Данные в старом томе остаются как резерв.
+
+```bash
+# 1. дамп текущей базы (контейнер 17 ещё запущен)
+docker compose exec -T postgres pg_dump -U vpn_bot vpn_bot \
+  | gzip > vpn_bot-pg17-$(date +%F).sql.gz
+
+# 2. остановить, том не удалять
+docker compose down
+
+# 3. в docker-compose.yml: image postgres:18-alpine, том pgdata:/var/lib/postgresql,
+#    и новое имя тома, чтобы старые данные не смешались с новыми:
+#      volumes:
+#        pgdata:
+#          name: vpn-bot-pgdata-18
+
+# 4. поднять только базу
+docker compose up -d postgres
+
+# 5. восстановить дамп в пустую базу: схема и данные вернутся вместе
+gunzip -c vpn_bot-pg17-2026-12-01.sql.gz \
+  | docker compose exec -T postgres psql -U vpn_bot -d vpn_bot
+
+# 6. запустить бота: миграции увидят применённые версии и ничего не тронут
+docker compose up -d bot
+docker compose logs --tail=50 bot
+```
+
+Проверка после перехода:
+
+```bash
+docker compose exec postgres psql -U vpn_bot -d vpn_bot -c "SELECT version();"
+docker compose exec postgres psql -U vpn_bot -d vpn_bot \
+  -c "SELECT max(version) FROM schema_migrations;"
+```
+
+Когда всё работает, старый том можно удалить: `docker volume rm vpn-bot-pgdata`.
+Клиент `asyncpg` 0.30+ совместим с PostgreSQL 18, менять зависимости не нужно.
+
+## 7. Резервная копия
 
 ```bash
 # дамп
@@ -98,7 +145,7 @@ docker compose exec -T postgres pg_dump -U vpn_bot vpn_bot | gzip > vpn_bot-$(da
 gunzip -c vpn_bot-2026-12-01.sql.gz | docker compose exec -T postgres psql -U vpn_bot -d vpn_bot
 ```
 
-## 7. Если compose лежит в другом каталоге
+## 8. Если compose лежит в другом каталоге
 
 ```bash
 docker compose \
@@ -110,7 +157,7 @@ docker compose \
 
 Или разово указать путь к `.env` через `ENV_FILE=/opt/vpn-bot/.env`.
 
-## 8. Смена пароля базы
+## 9. Смена пароля базы
 
 `POSTGRES_PASSWORD` действует только при создании тома. Для существующей базы:
 
@@ -121,7 +168,7 @@ docker compose exec postgres psql -U vpn_bot -d vpn_bot \
 
 И только потом менять `DB_PASSWORD` в `.env`.
 
-## 9. Частые ошибки
+## 10. Частые ошибки
 
 | Симптом | Причина |
 |---|---|

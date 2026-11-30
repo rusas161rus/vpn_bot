@@ -221,7 +221,8 @@ x-logging: &default-logging
 
 services:
   postgres:
-    image: postgres:17-alpine
+    # PostgreSQL 18: путь данных включает мажорную версию (см. volumes ниже).
+    image: postgres:18-alpine
     container_name: vpn-bot-db
     restart: unless-stopped
     environment:
@@ -229,7 +230,11 @@ services:
       POSTGRES_USER: ${DB_USER:-vpn_bot}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Заполните DB_PASSWORD в .env}
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      # В образе 18+ PGDATA=/var/lib/postgresql/18/docker, а VOLUME объявлен
+      # на /var/lib/postgresql. Монтировать нужно именно его: при монтировании
+      # в /var/lib/postgresql/data данные уйдут в анонимный том и пропадут
+      # при пересоздании контейнера.
+      - pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
