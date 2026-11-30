@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from datetime import UTC, datetime
 
 import pytest
@@ -331,8 +332,8 @@ def test_format_nodes_shows_speed(settings: Settings) -> None:
         {"u1": NodeSpeed(download_mbps=12.34, upload_mbps=1.5)},
     )
     assert "<pre>" in text
-    assert "↓   12.3" in text
-    assert "↑    1.5" in text
+    assert "↓12.3" in text
+    assert "↑1.5" in text
     assert "Итого" in text
 
 
@@ -380,8 +381,11 @@ def test_load_columns_are_aligned() -> None:
     )
     load_lines = [line for line in text.splitlines() if "↓" in line]
     assert len(load_lines) == 3
-    prefixes = [line.split("↓", 1)[0].removeprefix("<pre>") for line in load_lines]
-    assert len({display_width(prefix) for prefix in prefixes}) == 1
+
+    # Стрелка вплотную к числу, вокруг разделителя ровно по одному пробелу.
+    clean = [line.removeprefix("<pre>").removesuffix("</pre>") for line in load_lines]
+    for line in clean:
+        assert re.search(r"↓\d+\.\d · ↑\d+\.\d$", line)
 
 
 def test_parse_bytes_and_mbps() -> None:

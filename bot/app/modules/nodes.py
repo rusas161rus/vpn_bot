@@ -142,7 +142,7 @@ def _load_block(
     settings: Settings,
     speeds: dict[str, NodeSpeed] | None,
 ) -> str:
-    """Секция со скоростями: ровные колонки в моноширинном блоке."""
+    """Секция со скоростями: названия выровнены, стрелка вплотную к числу."""
 
     title = messages.SERVERS_LOAD_TITLE
     if not speeds:
@@ -161,17 +161,16 @@ def _load_block(
     if not entries:
         return f"{title}\n{messages.SERVERS_LOAD_PENDING}"
 
-    total_down = 0.0
-    total_up = 0.0
+    total_down = sum(speed.download_mbps for _, speed in entries)
+    total_up = sum(speed.upload_mbps for _, speed in entries)
+
     rows: list[str] = []
 
     def line(label: str, down: float, up: float) -> str:
         padding = " " * max(width - display_width(label), 0)
-        return f"{label}{padding}  ↓ {down:>6.1f} · ↑ {up:>6.1f}"
+        return f"{label}{padding}  ↓{down:.1f} · ↑{up:.1f}"
 
     for name, speed in entries:
-        total_down += speed.download_mbps
-        total_up += speed.upload_mbps
         rows.append(line(name, speed.download_mbps, speed.upload_mbps))
 
     rows.append(line(messages.SERVERS_LOAD_TOTAL, total_down, total_up))
