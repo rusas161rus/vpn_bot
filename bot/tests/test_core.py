@@ -146,6 +146,11 @@ def test_admin_sees_expired(settings: Settings) -> None:
     assert for_feature([EXPIRED], telegram_id=111, settings=settings) == [EXPIRED]
 
 
+def test_status_check_can_be_disabled(settings: Settings) -> None:
+    relaxed = settings.model_copy(update={"require_active_subscription": False})
+    assert for_feature([EXPIRED], telegram_id=333, settings=relaxed) == [EXPIRED]
+
+
 # --- Клавиатуры ---
 
 

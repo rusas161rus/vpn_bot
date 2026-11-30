@@ -41,6 +41,7 @@ class NotificationService:
             notification_type=kind,
             cooldown_key=cooldown_key,
             delay_seconds=delay_seconds,
+            max_attempts=self._settings.outbox_max_attempts,
         )
         return notification_id is not None
 

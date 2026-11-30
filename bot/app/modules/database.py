@@ -567,6 +567,7 @@ class Database:
         notification_type: str,
         cooldown_key: str | None = None,
         delay_seconds: int = 0,
+        max_attempts: int = 8,
     ) -> int | None:
         """Поставить сообщение в очередь; дубль по cooldown_key отбрасывается."""
 
@@ -574,9 +575,9 @@ class Database:
             """
             INSERT INTO notification_outbox (
                 chat_id, message_text, notification_type,
-                cooldown_key, next_attempt_at
+                cooldown_key, next_attempt_at, max_attempts
             )
-            VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5))
+            VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5), $6)
             ON CONFLICT DO NOTHING
             RETURNING id
             """,
@@ -585,6 +586,7 @@ class Database:
             notification_type,
             cooldown_key,
             delay_seconds,
+            max_attempts,
         )
 
     async def claim_notifications(self, limit: int) -> list[dict[str, Any]]:

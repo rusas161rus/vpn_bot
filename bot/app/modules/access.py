@@ -28,6 +28,8 @@ def for_feature(
     Пустой список означает отказ, а не отсутствие подписок вообще.
     """
 
+    if not settings.require_active_subscription:
+        return list(users)
     if is_admin(telegram_id, settings):
         return list(users)
     return [user for user in users if is_active(user)]
