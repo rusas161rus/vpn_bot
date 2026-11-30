@@ -508,6 +508,36 @@ class Database:
             user_id,
         )
 
+    async def forget_subscription_devices(
+        self,
+        *,
+        telegram_id: int,
+        user_id: int,
+    ) -> None:
+        """Забыть все устройства подписки: снимок, примечания, историю проверок.
+
+        Нужно после полного перевыпуска: старые HWID больше не существуют,
+        и монитор не должен слать уведомления об их пропаже.
+        """
+
+        async with self.pool.acquire() as connection, connection.transaction():
+            await connection.execute(
+                "DELETE FROM known_devices WHERE remnawave_user_id = $1",
+                user_id,
+            )
+            await connection.execute(
+                """
+                DELETE FROM device_notes
+                 WHERE telegram_id = $1 AND remnawave_user_id = $2
+                """,
+                telegram_id,
+                user_id,
+            )
+            await connection.execute(
+                "DELETE FROM device_monitor_attempts WHERE remnawave_user_id = $1",
+                user_id,
+            )
+
     # --- Кэш подписок ---
 
     async def upsert_subscriptions(self, rows: list[dict[str, Any]]) -> None:

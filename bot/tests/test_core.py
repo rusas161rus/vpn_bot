@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 from datetime import UTC, datetime
 
+import httpx
 import pytest
 from aiogram.types import CallbackQuery, Chat, Message
 
 from app.config import Settings, _parse_node_map
 from app.middleware import PrivateChatMiddleware, chat_type_of
+from app.modules import messages
 from app.modules.access import for_feature
 from app.modules.device_monitor import missing_hwids
 from app.modules.devices import (
@@ -35,7 +38,7 @@ from app.modules.nodes import (
     format_nodes,
 )
 from app.modules.reminders import days_left, next_cycle, traffic_percent
-from app.modules.remnawave import RemnawaveError
+from app.modules.remnawave import RemnawaveClient, RemnawaveError
 from app.modules.subscriptions import (
     format_card,
     format_datetime,
@@ -609,6 +612,38 @@ def test_node_transition_recovery() -> None:
         False,
         False,
     )
+
+
+def test_reissue_confirmation_promises_new_link() -> None:
+    text = messages.REISSUE_CONFIRM.format(title="budnikov_ra")
+    assert "Старая ссылка подписки перестанет работать" in text
+    assert "удалены из базы VPN" in text
+    assert "1. budnikov_ra" in text
+    assert "останется прежней" not in text
+
+
+def test_revoke_subscription_is_full(settings: Settings) -> None:
+    requests: list[tuple[str, str, dict[str, object]]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content) if request.content else {}
+        requests.append((request.method, request.url.path, payload))
+        return httpx.Response(200, json={"response": {"id": 7}})
+
+    client = RemnawaveClient(settings)
+    client._client = httpx.AsyncClient(
+        transport=httpx.MockTransport(handler),
+        base_url="https://panel.test",
+    )
+    asyncio.run(client.revoke_subscription(7))
+    asyncio.run(client.delete_all_devices(7))
+
+    revoke = next(item for item in requests if item[1].endswith("/revoke"))
+    devices = next(
+        item for item in requests if item[1] == "/api/hwid/devices/delete-all"
+    )
+    assert revoke[2]["revokeOnlyPasswords"] is False
+    assert devices[2]["userId"] == 7
 
 
 def test_missing_hwids() -> None:

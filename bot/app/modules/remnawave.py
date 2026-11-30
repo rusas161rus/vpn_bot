@@ -198,12 +198,12 @@ class RemnawaveClient:
         )
 
     async def revoke_subscription(self, user_id: int) -> None:
-        """Перевыпустить ключи, сохранив короткий UUID и ссылку."""
+        """Полный перевыпуск: новая ссылка, новый короткий UUID и ключи."""
 
         await self._request(
             "POST",
             f"/api/users/{user_id}/actions/revoke",
-            payload={"revokeOnlyPasswords": True},
+            payload={"revokeOnlyPasswords": False},
         )
 
     async def nodes(self) -> list[dict[str, Any]]:

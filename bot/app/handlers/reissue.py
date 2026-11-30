@@ -1,8 +1,9 @@
-"""«Перевыпуск подписки»: новые ключи при сохранении ссылки."""
+"""«Перевыпуск подписки»: новая ссылка, новые ключи, без старых устройств."""
 
 from __future__ import annotations
 
 import html
+import logging
 from typing import Any
 
 from aiogram import F, Router
@@ -24,6 +25,7 @@ from app.modules.subscriptions import format_card, title
 from app.modules.ui import edit_message, message_of
 
 router = Router(name="reissue")
+logger = logging.getLogger(__name__)
 
 
 async def _enabled(
@@ -192,6 +194,17 @@ async def confirm_reissue(
         )
         await callback.answer(messages.REISSUE_FAILED, show_alert=True)
         return
+
+    # Перевыпуск уже случился: старые HWID недействительны. Чистим их
+    # в панели и в своей базе, чтобы лимит устройств не занимался мусором.
+    try:
+        await remnawave.delete_all_devices(user_id)
+    except RemnawaveError:
+        logger.warning("Не удалось удалить устройства подписки %s", user_id)
+    await db.forget_subscription_devices(
+        telegram_id=callback.from_user.id,
+        user_id=user_id,
+    )
 
     await db.audit(
         actor_telegram_id=callback.from_user.id,
