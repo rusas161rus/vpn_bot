@@ -49,6 +49,8 @@ SUBSCRIPTION_TITLE = "🔗 <b>Моя подписка</b>"
 
 SUBSCRIPTION_NAME = "Подписка: <code>{value}</code>"
 
+SUBSCRIPTION_VPN_ID = "Мой VPN ID: <code>{value}</code>"
+
 SUBSCRIPTION_STATUS = "Статус: <code>{value}</code>"
 
 SUBSCRIPTION_EXPIRE = "Действует до: <code>{value}</code>"

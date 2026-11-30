@@ -76,11 +76,20 @@ def format_card(user: dict[str, Any]) -> str:
         messages.SUBSCRIPTION_TITLE,
         "",
         messages.SUBSCRIPTION_NAME.format(value=html.escape(title(user))),
-        messages.SUBSCRIPTION_STATUS.format(value=html.escape(status)),
-        messages.SUBSCRIPTION_EXPIRE.format(
-            value=format_datetime(user.get("expireAt"), with_zone=True)
-        ),
     ]
+
+    vpn_id = user.get("id")
+    if vpn_id is not None:
+        lines.append(messages.SUBSCRIPTION_VPN_ID.format(value=vpn_id))
+
+    lines.extend(
+        [
+            messages.SUBSCRIPTION_STATUS.format(value=html.escape(status)),
+            messages.SUBSCRIPTION_EXPIRE.format(
+                value=format_datetime(user.get("expireAt"), with_zone=True)
+            ),
+        ]
+    )
 
     if limit:
         lines.append(messages.SUBSCRIPTION_LIMIT.format(value=humanize_bytes(limit)))

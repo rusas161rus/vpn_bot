@@ -134,6 +134,7 @@ def test_format_card_escapes_and_handles_unlimited() -> None:
         }
     )
     assert "Подписка: <code>ivan&lt;&amp;&gt;</code>" in card
+    assert "Мой VPN ID: <code>14</code>" in card
     assert "Статус: <code>ACTIVE</code>" in card
     assert "Действует до: <code>01.01.2027 00:00 MSK</code>" in card
     assert "Лимит: без ограничений" in card
