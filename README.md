@@ -17,7 +17,7 @@ Telegram-бот для VPN-сервиса на панели **Remnawave**. По�
 | ♻️ Перевыпуск подписки | меняет ключи, сохраняя ссылку и короткий UUID |
 | 🎁 Моя скидка | показывает скидку из личного кабинета (когда он появится) |
 | 🌍 Доступные сервера | состояние нод, онлайн и нагрузка |
-| 🪪 Мой Telegram ID | ваш ID, не чаще раза в 5 минут |
+| 🪪 Мой Telegram ID | ваш ID в Telegram |
 
 Если у пользователя несколько подписок, бот сначала предлагает выбрать нужную —
 как в старом боте.
@@ -133,11 +133,11 @@ INFO Бот запущен, получаю обновления
 ```dotenv
 REMNAWAVE_NODE_MAP='{
   "vps-msk-1": {
-    "uuid": "7cf6bd05-bcd8-406b-85d8-9b1af845d380",
+    "uuid": "replace-with-remnawave-node-uuid",
     "name": "🇷🇺 Москва — основной сервер"
   },
   "vps-ams-1": {
-    "uuid": "0763b035-4b7b-4cfa-a32d-c09497497847",
+    "uuid": "replace-with-remnawave-node-uuid",
     "name": "🇳🇱 Нидерланды"
   }
 }'
@@ -146,8 +146,9 @@ REMNAWAVE_NODE_MAP='{
 - `uuid` — UUID ноды в Remnawave (не путать с ID);
 - `name` — то, что увидит пользователь: кириллица, пробелы и эмодзи разрешены;
 - порядок строк = порядок серверов в боте;
-- в `.env` для `docker compose` пишите JSON **одной строкой** — так его
-  гарантированно прочитают и Compose, и бот;
+- формат читаемый: переносы строк внутри одинарных кавычек допустимы.
+  Если Compose на вашей версии откажется разбирать такой `.env`, сверните
+  JSON в одну строку — бот понимает оба варианта;
 - пустое значение `{}` допустимо: бот запустится, раздел серверов скажет,
   что карта не настроена.
 
@@ -155,7 +156,7 @@ REMNAWAVE_NODE_MAP='{
 
 | Группа | Переменные | Смысл |
 |---|---|---|
-| Telegram | `TELEGRAM_PROXY_URL`, `TELEGRAM_ID_COOLDOWN_SECONDS` | SOCKS-прокси, если Telegram недоступен напрямую; кулдаун «Мой ID» (300 с) |
+| Telegram | `TELEGRAM_PROXY_URL` | SOCKS-прокси, если Telegram недоступен напрямую; пусто — прямое подключение |
 | База | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_SSLMODE`, `DB_MIN_POOL`, `DB_MAX_POOL` | подключение; внутри compose `DB_HOST=postgres`, `DB_SSLMODE=disable` |
 | Remnawave | `REMNAWAVE_VERIFY_TLS`, `REMNAWAVE_GET_MAX_ATTEMPTS`, `REMNAWAVE_RETRY_BASE_SECONDS`, `REMNAWAVE_MAX_PAGES` | проверка TLS и повторы чтения |
 | Доступ | `REQUIRE_ACTIVE_SUBSCRIPTION`, `ALLOW_USER_REISSUE` | требовать `ACTIVE`; разрешать перевыпуск пользователю |
@@ -299,7 +300,6 @@ TELEGRAM_BOT_TOKEN=123456789:AAH-пример-замените-на-токен-�
 TELEGRAM_ADMIN_CHAT_ID=123456789
 ADMIN_TELEGRAM_IDS=123456789
 TELEGRAM_PROXY_URL=
-TELEGRAM_ID_COOLDOWN_SECONDS=300
 
 # --- PostgreSQL ---
 DB_NAME=vpn_bot
@@ -317,14 +317,14 @@ REMNAWAVE_GET_MAX_ATTEMPTS=3
 REMNAWAVE_RETRY_BASE_SECONDS=0.5
 REMNAWAVE_MAX_PAGES=100
 
-# одной строкой: так значение читают и Compose, и бот
+# формат читаемый: переносы строк внутри кавычек допустимы
 REMNAWAVE_NODE_MAP='{
   "vps-ams-1": {
-    "uuid": "",
+    "uuid": "replace-with-remnawave-node-uuid",
     "name": "🇳🇱 Нидерланды"
   },
   "vps-isp-1": {
-    "uuid": "",
+    "uuid": "replace-with-remnawave-node-uuid",
     "name": "🇪🇸 Испания"
   }
 }'

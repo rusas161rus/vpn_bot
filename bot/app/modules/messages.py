@@ -41,11 +41,6 @@ STALE_LIST_TEXT = "Список устарел. Откройте «Мои уст
 
 TELEGRAM_ID_TEMPLATE = "Ваш Telegram ID: <code>{telegram_id}</code>"
 
-TELEGRAM_ID_COOLDOWN_TEMPLATE = (
-    "«Мой Telegram ID» доступен раз в {cooldown_minutes} мин.\n"
-    "Следующий показ через {remaining}."
-)
-
 # --- Подписка ---
 
 PICK_SUBSCRIPTION_TEXT = "У вас несколько подписок. Выберите нужную:"
@@ -218,12 +213,3 @@ TRAFFIC_REMINDER = (
 NODE_DOWN_ADMIN = "🔴 <b>Сервер недоступен</b>\n\n{name}\nПроверок подряд: {checks}."
 
 NODE_UP_ADMIN = "🟢 <b>Сервер снова доступен</b>\n\n{name}"
-
-
-def humanize_seconds(seconds: int) -> str:
-    """123 → '2 мин 3 с'; секунды без минут → '45 с'."""
-
-    minutes, rest = divmod(max(seconds, 0), 60)
-    if minutes:
-        return f"{minutes} мин {rest} с"
-    return f"{rest} с"

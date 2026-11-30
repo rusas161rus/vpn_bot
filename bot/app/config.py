@@ -79,8 +79,6 @@ class Settings(BaseSettings):
     telegram_admin_chat_id: int | None = None
     admin_telegram_ids: str = ""
     telegram_proxy_url: str | None = None
-    # Секунды между показами «Мой Telegram ID» одному пользователю.
-    telegram_id_cooldown_seconds: int = 300
 
     # --- PostgreSQL (своя БД бота) ---
     db_host: str = "127.0.0.1"

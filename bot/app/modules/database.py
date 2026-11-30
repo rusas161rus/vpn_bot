@@ -219,54 +219,6 @@ class Database:
             language_code,
         )
 
-    # --- Ограничение частоты ---
-
-    async def claim_rate_limit(
-        self,
-        telegram_id: int,
-        action: str,
-        cooldown_seconds: int,
-    ) -> int:
-        """Атомарно проверить и обновить персональный лимит.
-
-        Возвращает 0, если действие разрешено, иначе — сколько секунд ждать.
-        """
-
-        async with self.pool.acquire() as connection:
-            allowed = await connection.fetchrow(
-                """
-                INSERT INTO user_rate_limits (telegram_id, action)
-                VALUES ($1, $2)
-                ON CONFLICT (telegram_id, action) DO UPDATE
-                   SET last_used_at = now()
-                 WHERE user_rate_limits.last_used_at
-                       <= now() - make_interval(secs => $3)
-                RETURNING last_used_at
-                """,
-                telegram_id,
-                action,
-                cooldown_seconds,
-            )
-            if allowed is not None:
-                return 0
-
-            # Остаток считает база: не нужно тащить datetime и часовые пояса.
-            remaining = await connection.fetchval(
-                """
-                SELECT GREATEST(
-                           $3 - EXTRACT(EPOCH FROM now() - last_used_at),
-                           1
-                       )::int
-                  FROM user_rate_limits
-                 WHERE telegram_id = $1 AND action = $2
-                """,
-                telegram_id,
-                action,
-                cooldown_seconds,
-            )
-
-        return int(remaining or 1)
-
     # --- Аудит ---
 
     async def feature_enabled(self, feature: str) -> bool:
