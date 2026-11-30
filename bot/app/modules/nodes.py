@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import time
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -104,6 +105,39 @@ def display_name_with_flag(settings: Settings, node: dict[str, Any]) -> str:
     return f"{flag} {name}"
 
 
+def display_width(text: str) -> int:
+    """Ширина строки в колонках моноширинного шрифта.
+
+    Эмодзи и иероглифы занимают две колонки, флаг из двух региональных
+    индикаторов — тоже две, а не две по отдельности.
+    """
+
+    width = 0
+    index = 0
+    while index < len(text):
+        char = text[index]
+        code = ord(char)
+
+        if code == 0xFE0F or unicodedata.combining(char):
+            index += 1
+            continue
+
+        if 0x1F1E6 <= code <= 0x1F1FF:
+            # Пара региональных индикаторов рисуется одним флагом.
+            if index + 1 < len(text) and 0x1F1E6 <= ord(text[index + 1]) <= 0x1F1FF:
+                index += 2
+            else:
+                index += 1
+            width += 2
+            continue
+
+        wide = unicodedata.east_asian_width(char) in {"W", "F"}
+        width += 2 if wide else 1
+        index += 1
+
+    return width
+
+
 def _load_block(
     settings: Settings,
     speeds: dict[str, NodeSpeed] | None,
@@ -122,7 +156,7 @@ def _load_block(
             continue
         name = html.escape(config.name)
         entries.append((name, speed))
-        width = max(width, len(name))
+        width = max(width, display_width(name))
 
     if not entries:
         return f"{title}\n{messages.SERVERS_LOAD_PENDING}"
@@ -130,18 +164,17 @@ def _load_block(
     total_down = 0.0
     total_up = 0.0
     rows: list[str] = []
+
+    def line(label: str, down: float, up: float) -> str:
+        padding = " " * max(width - display_width(label), 0)
+        return f"{label}{padding}  ↓ {down:>6.1f} · ↑ {up:>6.1f}"
+
     for name, speed in entries:
         total_down += speed.download_mbps
         total_up += speed.upload_mbps
-        rows.append(
-            f"{name:<{width}}  ↓ {speed.download_mbps:>6.1f} · "
-            f"↑ {speed.upload_mbps:>6.1f}"
-        )
+        rows.append(line(name, speed.download_mbps, speed.upload_mbps))
 
-    rows.append(
-        f"{messages.SERVERS_LOAD_TOTAL:<{width}}  "
-        f"↓ {total_down:>6.1f} · ↑ {total_up:>6.1f}"
-    )
+    rows.append(line(messages.SERVERS_LOAD_TOTAL, total_down, total_up))
     return f"{title}\n<pre>{chr(10).join(rows)}</pre>"
 
 

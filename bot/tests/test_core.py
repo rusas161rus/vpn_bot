@@ -31,6 +31,7 @@ from app.modules.nodes import (
     NodesCache,
     NodesSnapshot,
     country_flag,
+    display_width,
     format_nodes,
 )
 from app.modules.reminders import days_left, next_cycle, traffic_percent
@@ -341,6 +342,46 @@ def test_country_flag() -> None:
     assert country_flag("") == ""
     assert country_flag("RUS") == ""
     assert country_flag(None) == ""
+
+
+def test_display_width_counts_flags_and_wide_chars() -> None:
+    assert display_width("Москва") == 6
+    assert display_width("🇷🇺") == 2
+    assert display_width("🇷🇺 Москва") == 9
+    assert display_width("日本") == 4
+    assert display_width("") == 0
+
+
+def test_load_columns_are_aligned() -> None:
+    flagged = Settings(
+        telegram_bot_token="123456789:TESTTOKEN1234567890",
+        remnawave_base_url="https://panel.test",
+        remnawave_api_token="token",
+        remnawave_node_map=(
+            '{"a": {"uuid": "u1", "name": "🇷🇺 Москва"},'
+            ' "b": {"uuid": "u2", "name": "🇳🇱 Нидерланды"}}'
+        ),
+    )
+    snapshot = NodesSnapshot(
+        nodes=[
+            {"uuid": "u1", "isConnected": True, "usersOnline": 1},
+            {"uuid": "u2", "isConnected": True, "usersOnline": 2},
+        ],
+        fetched_at=datetime.now(UTC),
+        fresh=True,
+    )
+    text = format_nodes(
+        snapshot,
+        flagged,
+        {
+            "u1": NodeSpeed(download_mbps=1.0, upload_mbps=0.5),
+            "u2": NodeSpeed(download_mbps=10.0, upload_mbps=1.0),
+        },
+    )
+    load_lines = [line for line in text.splitlines() if "↓" in line]
+    assert len(load_lines) == 3
+    prefixes = [line.split("↓", 1)[0].removeprefix("<pre>") for line in load_lines]
+    assert len({display_width(prefix) for prefix in prefixes}) == 1
 
 
 def test_parse_bytes_and_mbps() -> None:
