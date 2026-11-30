@@ -85,11 +85,15 @@ async def _confirm_web_login(
     """Передать вебу подтверждение входа и ответить пользователю."""
 
     if not webapi.enabled:
-        await message.answer(WEB_LOGIN_DISABLED_TEXT)
+        await message.answer(WEB_LOGIN_DISABLED_TEXT, parse_mode="HTML")
         return
 
     confirmed = await webapi.confirm_web_login(token, user.id, user.username)
-    await message.answer(WEB_LOGIN_OK_TEXT if confirmed else WEB_LOGIN_FAIL_TEXT)
+    # Тексты содержат <b>, без parse_mode теги придут пользователю как текст.
+    await message.answer(
+        WEB_LOGIN_OK_TEXT if confirmed else WEB_LOGIN_FAIL_TEXT,
+        parse_mode="HTML",
+    )
 
 
 @router.message(Command("help"))
