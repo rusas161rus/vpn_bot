@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from aiogram import F, Router
-from aiogram.filters import Command, CommandStart
-from aiogram.types import Message, ReplyKeyboardMarkup
+from aiogram.filters import Command, CommandObject, CommandStart
+from aiogram.types import Message, ReplyKeyboardMarkup, User
 
 from app.config import Settings
 from app.modules.access import has_subscription
@@ -15,8 +15,12 @@ from app.modules.messages import (
     HELP_TEXT,
     MENU_HINT,
     TELEGRAM_ID_TEMPLATE,
+    WEB_LOGIN_DISABLED_TEXT,
+    WEB_LOGIN_FAIL_TEXT,
+    WEB_LOGIN_OK_TEXT,
 )
 from app.modules.remnawave import RemnawaveClient
+from app.modules.webapi import WebApiClient, parse_web_login
 
 router = Router(name="start")
 
@@ -37,11 +41,17 @@ async def _intro(
 @router.message(CommandStart())
 async def start_handler(
     message: Message,
+    command: CommandObject,
     db: Database,
     settings: Settings,
     remnawave: RemnawaveClient,
+    webapi: WebApiClient,
 ) -> None:
-    """Показать меню и обновить профиль пользователя в БД."""
+    """Показать меню и обновить профиль пользователя в БД.
+
+    Отдельная ветка — вход в кабинет: `/start web_<token>`. Тогда меню
+    не показываем: человек пришёл из браузера за подтверждением.
+    """
 
     user = message.from_user
     if user is None:
@@ -57,8 +67,29 @@ async def start_handler(
         language_code=user.language_code,
     )
 
+    web_login_token = parse_web_login(command.args)
+    if web_login_token is not None:
+        await _confirm_web_login(message, user, web_login_token, webapi)
+        return
+
     text, markup = await _intro(user.id, settings, remnawave)
     await message.answer(text, reply_markup=markup)
+
+
+async def _confirm_web_login(
+    message: Message,
+    user: User,
+    token: str,
+    webapi: WebApiClient,
+) -> None:
+    """Передать вебу подтверждение входа и ответить пользователю."""
+
+    if not webapi.enabled:
+        await message.answer(WEB_LOGIN_DISABLED_TEXT)
+        return
+
+    confirmed = await webapi.confirm_web_login(token, user.id, user.username)
+    await message.answer(WEB_LOGIN_OK_TEXT if confirmed else WEB_LOGIN_FAIL_TEXT)
 
 
 @router.message(Command("help"))

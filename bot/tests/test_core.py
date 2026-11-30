@@ -52,6 +52,7 @@ from app.modules.subscriptions import (
 )
 from app.modules.sync import row_from_user
 from app.modules.ui import is_not_modified
+from app.modules.webapi import WebApiClient, parse_web_login
 
 ACTIVE = {"id": 14, "username": "ivan", "status": "ACTIVE"}
 EXPIRED = {"id": 15, "username": "old", "status": "EXPIRED"}
@@ -819,3 +820,80 @@ def test_sync_row_without_telegram() -> None:
     assert row["telegram_id"] is None
     assert row["used_bytes"] == 0.0
     assert row["expire_at"] is None
+
+
+# --- Вход в кабинет через web API ---
+
+
+def web_settings() -> Settings:
+    """Настройки бота с включённым web API кабинета."""
+
+    return Settings(
+        telegram_bot_token="123456789:TESTTOKEN1234567890",
+        remnawave_base_url="https://panel.test",
+        remnawave_api_token="token",
+        web_api_url="https://cabinet.test",
+        web_api_token="web-token",
+    )
+
+
+def test_parse_web_login() -> None:
+    token = "a" * 32
+    assert parse_web_login(f"web_{token}") == token
+    assert parse_web_login(token) is None
+    assert parse_web_login(None) is None
+    assert parse_web_login("") is None
+    assert parse_web_login("web_short") is None
+    assert parse_web_login("web_" + "a" * 129) is None
+
+
+def test_webapi_confirm_sends_bearer() -> None:
+    calls: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(204)
+
+    client = WebApiClient(web_settings(), transport=httpx.MockTransport(handler))
+    confirmed = asyncio.run(client.confirm_web_login("a" * 32, 123, "ivan"))
+    asyncio.run(client.close())
+
+    assert confirmed is True
+    assert len(calls) == 1
+    request = calls[0]
+    assert request.method == "POST"
+    assert request.url.path == "/api/v1/auth/telegram/confirm"
+    assert request.headers["Authorization"] == "Bearer web-token"
+    assert json.loads(request.content) == {
+        "token": "a" * 32,
+        "telegram_id": 123,
+        "username": "ivan",
+    }
+
+
+def test_webapi_confirm_reports_failure() -> None:
+    def server_error(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500)
+
+    client = WebApiClient(
+        web_settings(),
+        transport=httpx.MockTransport(server_error),
+    )
+    assert asyncio.run(client.confirm_web_login("a" * 32, 1, None)) is False
+    asyncio.run(client.close())
+
+
+def test_webapi_confirm_survives_network_error() -> None:
+    def broken(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("нет сети", request=request)
+
+    client = WebApiClient(web_settings(), transport=httpx.MockTransport(broken))
+    assert asyncio.run(client.confirm_web_login("a" * 32, 1, None)) is False
+    asyncio.run(client.close())
+
+
+def test_webapi_disabled_without_url(settings: Settings) -> None:
+    client = WebApiClient(settings)
+    assert client.enabled is False
+    assert asyncio.run(client.confirm_web_login("a" * 32, 1, None)) is False
+    asyncio.run(client.close())

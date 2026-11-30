@@ -27,6 +27,7 @@ from app.modules.notifications import NotificationService
 from app.modules.reminders import ReminderService
 from app.modules.remnawave import RemnawaveClient
 from app.modules.sync import sync_subscriptions
+from app.modules.webapi import WebApiClient
 
 logger = logging.getLogger(__name__)
 
@@ -154,6 +155,8 @@ async def main() -> None:
     await db.start()
 
     remnawave = RemnawaveClient(settings)
+    # Клиент кабинета: пока WEB_API_URL пуст, он просто выключен.
+    webapi = WebApiClient(settings)
     notifications = NotificationService(db, settings)
     reminders = ReminderService(db, settings, notifications)
     device_monitor = DeviceMonitorService(db, settings, remnawave, notifications)
@@ -179,6 +182,7 @@ async def main() -> None:
     dispatcher["db"] = db
     dispatcher["settings"] = settings
     dispatcher["remnawave"] = remnawave
+    dispatcher["webapi"] = webapi
     dispatcher["nodes_cache"] = nodes_cache
     dispatcher["node_traffic"] = node_traffic
 
@@ -214,6 +218,7 @@ async def main() -> None:
         await _stop(tasks)
         await bot.session.close()
         await remnawave.close()
+        await webapi.close()
         await db.close()
         logger.info("Бот остановлен")
 
