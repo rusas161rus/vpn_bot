@@ -108,36 +108,41 @@ def _load_block(
     settings: Settings,
     speeds: dict[str, NodeSpeed] | None,
 ) -> str:
-    """Секция со скоростями: по ноде и итог."""
+    """Секция со скоростями: ровные колонки в моноширинном блоке."""
 
-    lines = [messages.SERVERS_LOAD_TITLE]
+    title = messages.SERVERS_LOAD_TITLE
     if not speeds:
-        lines.append(messages.SERVERS_LOAD_PENDING)
-        return "\n".join(lines)
+        return f"{title}\n{messages.SERVERS_LOAD_PENDING}"
 
-    total_down = 0.0
-    total_up = 0.0
+    entries: list[tuple[str, NodeSpeed]] = []
+    width = 0
     for config in settings.node_map.values():
         speed = speeds.get(config.uuid)
         if speed is None:
             continue
+        name = html.escape(config.name)
+        entries.append((name, speed))
+        width = max(width, len(name))
+
+    if not entries:
+        return f"{title}\n{messages.SERVERS_LOAD_PENDING}"
+
+    total_down = 0.0
+    total_up = 0.0
+    rows: list[str] = []
+    for name, speed in entries:
         total_down += speed.download_mbps
         total_up += speed.upload_mbps
-        lines.append(
-            messages.SERVER_LOAD_LINE.format(
-                name=html.escape(config.name),
-                down=f"{speed.download_mbps:.1f}",
-                up=f"{speed.upload_mbps:.1f}",
-            )
+        rows.append(
+            f"{name:<{width}}  ↓ {speed.download_mbps:>6.1f} · "
+            f"↑ {speed.upload_mbps:>6.1f}"
         )
 
-    lines.append(
-        messages.SERVERS_LOAD_TOTAL.format(
-            down=f"{total_down:.1f}",
-            up=f"{total_up:.1f}",
-        )
+    rows.append(
+        f"{messages.SERVERS_LOAD_TOTAL:<{width}}  "
+        f"↓ {total_down:>6.1f} · ↑ {total_up:>6.1f}"
     )
-    return "\n".join(lines)
+    return f"{title}\n<pre>{chr(10).join(rows)}</pre>"
 
 
 def format_nodes(
@@ -149,6 +154,7 @@ def format_nodes(
 
     available: list[str] = []
     unavailable: list[str] = []
+    connected_uuids: set[str] = set()
     total_online = 0
     seen: set[str] = set()
 
@@ -167,6 +173,7 @@ def format_nodes(
         elif not bool(node.get("isConnected")):
             unavailable.append(messages.SERVER_UNAVAILABLE_LINE.format(name=name))
         else:
+            connected_uuids.add(uuid)
             online = int(node.get("usersOnline") or 0)
             total_online += online
             available.append(
@@ -191,7 +198,13 @@ def format_nodes(
             messages.SERVERS_UNAVAILABLE_TITLE + "\n" + "\n".join(unavailable)
         )
     blocks.append(messages.SERVERS_ONLINE_TOTAL.format(total=total_online))
-    blocks.append(_load_block(settings, speeds))
+    # Нагрузку показываем только по доступным нодам: у упавшей её нет.
+    load_speeds = {
+        uuid: speed
+        for uuid, speed in (speeds or {}).items()
+        if uuid in connected_uuids
+    }
+    blocks.append(_load_block(settings, load_speeds))
     blocks.append(
         messages.SERVERS_UPDATED.format(
             updated=format_datetime(snapshot.fetched_at.isoformat())

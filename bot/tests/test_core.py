@@ -20,7 +20,13 @@ from app.modules.devices import (
 )
 from app.modules.keyboards import confirm_action, devices_keyboard
 from app.modules.node_monitor import node_transition
-from app.modules.node_traffic import NodeSpeed, NodeTrafficTracker, mbps, parse_bytes
+from app.modules.node_traffic import (
+    NodeSpeed,
+    NodeTrafficTracker,
+    interface_speed,
+    mbps,
+    parse_bytes,
+)
 from app.modules.nodes import (
     NodesCache,
     NodesSnapshot,
@@ -301,7 +307,7 @@ def test_format_nodes_groups_and_totals(settings: Settings) -> None:
     assert "🔴 <b>Недоступны</b>" in text
     assert "• Амстердам" in text
     assert "Онлайн всего: 42" in text
-    assert "Скорость появится после второго замера" in text
+    assert "Нода не отдаёт статистику интерфейса" in text
     assert "Обновлено:" in text
 
 
@@ -323,8 +329,10 @@ def test_format_nodes_shows_speed(settings: Settings) -> None:
         settings,
         {"u1": NodeSpeed(download_mbps=12.34, upload_mbps=1.5)},
     )
-    assert "Москва: ↓ 12.3 · ↑ 1.5" in text
-    assert "Итого: ↓ 12.3 · ↑ 1.5" in text
+    assert "<pre>" in text
+    assert "↓   12.3" in text
+    assert "↑    1.5" in text
+    assert "Итого" in text
 
 
 def test_country_flag() -> None:
@@ -344,51 +352,88 @@ def test_parse_bytes_and_mbps() -> None:
     assert mbps(1_000_000, 0) is None
 
 
-def test_tracker_needs_two_samples() -> None:
+def test_interface_speed_maps_tx_to_download() -> None:
+    node = {
+        "uuid": "u1",
+        "system": {
+            "stats": {
+                "interface": {
+                    "rxBytesPerSec": 1_250_000,
+                    "txBytesPerSec": 12_500_000,
+                }
+            }
+        },
+    }
+    speed = interface_speed(node)
+    assert speed is not None
+    assert round(speed.download_mbps, 2) == 100.0
+    assert round(speed.upload_mbps, 2) == 10.0
+
+
+def test_tracker_uses_instant_speed() -> None:
     tracker = NodeTrafficTracker(min_interval=20, max_interval=180)
-    first = [{"nodeUuid": "u1", "inboundsStats": [{"upload": "0", "download": "0"}]}]
-    assert tracker.update(first, now=100.0) == {}
+    node = {
+        "uuid": "u1",
+        "system": {
+            "stats": {
+                "interface": {
+                    "rxBytesPerSec": 1_250_000,
+                    "txBytesPerSec": 12_500_000,
+                }
+            }
+        },
+    }
+    speeds = tracker.update([node], now=100.0)
+    assert round(speeds["u1"].download_mbps, 2) == 100.0
+    assert round(speeds["u1"].upload_mbps, 2) == 10.0
+
+
+def test_tracker_fallback_uses_totals() -> None:
+    tracker = NodeTrafficTracker(min_interval=20, max_interval=180)
+    first = [
+        {
+            "uuid": "u1",
+            "system": {"stats": {"interface": {"rxTotal": 0, "txTotal": 0}}},
+        }
+    ]
+    assert tracker.update(first, now=0.0) == {}
 
     second = [
         {
-            "nodeUuid": "u1",
-            "inboundsStats": [{"upload": "1250000", "download": "12500000"}],
+            "uuid": "u1",
+            "system": {
+                "stats": {
+                    "interface": {
+                        "rxTotal": 1_250_000,
+                        "txTotal": 12_500_000,
+                    }
+                }
+            },
         }
     ]
-    speeds = tracker.update(second, now=160.0)
+    speeds = tracker.update(second, now=60.0)
     assert round(speeds["u1"].download_mbps, 2) == 1.67
     assert round(speeds["u1"].upload_mbps, 2) == 0.17
 
 
-def test_tracker_skips_short_and_long_gaps() -> None:
+def test_tracker_resets_after_long_gap() -> None:
     tracker = NodeTrafficTracker(min_interval=20, max_interval=180)
-    first = [{"nodeUuid": "u1", "inboundsStats": [{"upload": "0", "download": "0"}]}]
-    tracker.update(first, now=0.0)
+    idle = [
+        {
+            "uuid": "u1",
+            "system": {"stats": {"interface": {"rxTotal": 0, "txTotal": 0}}},
+        }
+    ]
+    tracker.update(idle, now=0.0)
 
     busy = [
         {
-            "nodeUuid": "u1",
-            "inboundsStats": [{"upload": "100", "download": "100"}],
+            "uuid": "u1",
+            "system": {"stats": {"interface": {"rxTotal": 999, "txTotal": 999}}},
         }
     ]
-    assert tracker.update(busy, now=5.0) == {}
     assert tracker.update(busy, now=1000.0) == {}
     assert tracker.speeds() == {}
-
-
-def test_tracker_ignores_counter_reset() -> None:
-    tracker = NodeTrafficTracker(min_interval=20, max_interval=180)
-    tracker.update(
-        [{"nodeUuid": "u1", "inboundsStats": [{"upload": "999", "download": "999"}]}],
-        now=0.0,
-    )
-    reset = [
-        {
-            "nodeUuid": "u1",
-            "inboundsStats": [{"upload": "10", "download": "10"}],
-        }
-    ]
-    assert tracker.update(reset, now=60.0) == {}
 
 
 class _FakeRemnawave:
