@@ -45,8 +45,11 @@ def status_label(user: dict[str, Any]) -> str:
     return STATUS_LABELS.get(raw.upper(), raw.lower())
 
 
-def format_datetime(value: Any) -> str:
-    """ISO-время из панели → '01.12.2026 14:30' по Москве."""
+def format_datetime(value: Any, *, with_zone: bool = False) -> str:
+    """ISO-время из панели → '01.12.2026 14:30' по Москве.
+
+    with_zone добавляет суффикс 'MSK' — так даты выглядят в списке устройств.
+    """
 
     raw = str(value or "").strip()
     if not raw:
@@ -55,7 +58,8 @@ def format_datetime(value: Any) -> str:
         parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
     except ValueError:
         return "—"
-    return parsed.astimezone(MSK).strftime("%d.%m.%Y %H:%M")
+    formatted = parsed.astimezone(MSK).strftime("%d.%m.%Y %H:%M")
+    return f"{formatted} MSK" if with_zone else formatted
 
 
 def humanize_bytes(value: Any) -> str:

@@ -75,11 +75,23 @@ DEVICES_EMPTY = (
     "Подключитесь к серверу с любого клиента — устройство появится здесь."
 )
 
-DEVICE_LINE = (
-    "{index}. {name}\n   HWID: <code>{hwid}</code>\n   IP: {ip} · добавлено {created}"
-)
+DEVICES_TRUNCATED = "…и ещё {rest} — не поместились в сообщение."
 
-DEVICE_NOTE_LINE = "   Примечание: {note}"
+DEVICE_HEADER = "{index}. {title}"
+
+DEVICE_OS = "OS: {value}"
+
+DEVICE_APP = "Приложение: {value}"
+
+DEVICE_IP = "IP: {value}"
+
+DEVICE_HWID = "HWID: {value}"
+
+DEVICE_ADDED = "Добавлено: {value}"
+
+DEVICE_UPDATED = "Обновлено: {value}"
+
+DEVICE_NOTE_LINE = "Примечание: {note}"
 
 NOTE_PROMPT = (
     "Отправьте примечание для устройства «{name}» одним сообщением.\n"

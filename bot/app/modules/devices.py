@@ -11,6 +11,9 @@ from app.modules.subscriptions import format_datetime
 # Длина примечания в списке: длинный текст рвёт читаемость сообщения.
 NOTE_PREVIEW_LIMIT = 60
 
+# Сколько устройств печатаем в одном сообщении: дальше Telegram упрётся в 4096.
+MAX_RENDERED_DEVICES = 20
+
 
 def device_name(device: dict[str, Any]) -> str:
     """Имя устройства из полей панели, иначе — начало HWID."""
@@ -30,6 +33,21 @@ def device_name(device: dict[str, Any]) -> str:
 
     hwid = str(device.get("hwid") or "").strip()
     return f"Устройство {hwid[:8]}" if hwid else "Неизвестное устройство"
+
+
+def device_header(device: dict[str, Any]) -> str:
+    """Заголовок карточки: 'Windows / Win11-PK-1_x86_64'."""
+
+    platform = str(device.get("platform") or "").strip()
+    model = str(device.get("deviceModel") or "").strip()
+
+    if platform and model:
+        return f"{platform} / {model}"
+    if model:
+        return model
+    if platform:
+        return platform
+    return device_name(device)
 
 
 def device_ip(device: dict[str, Any]) -> str:
@@ -63,12 +81,60 @@ def find_device(
     return device
 
 
+def _field(device: dict[str, Any], name: str) -> str:
+    return str(device.get(name) or "").strip()
+
+
+def format_device_block(
+    index: int,
+    device: dict[str, Any],
+    note: str | None,
+) -> str:
+    """Одна карточка: OS, приложение, IP, HWID, даты добавления и обновления."""
+
+    lines = [
+        messages.DEVICE_HEADER.format(
+            index=index,
+            title=html.escape(device_header(device)),
+        )
+    ]
+
+    os_version = _field(device, "osVersion")
+    if os_version:
+        lines.append(messages.DEVICE_OS.format(value=html.escape(os_version)))
+
+    application = _field(device, "userAgent")
+    if application:
+        lines.append(messages.DEVICE_APP.format(value=html.escape(application)))
+
+    lines.append(messages.DEVICE_IP.format(value=html.escape(device_ip(device))))
+    lines.append(messages.DEVICE_HWID.format(value=html.escape(_field(device, "hwid"))))
+    lines.append(
+        messages.DEVICE_ADDED.format(
+            value=format_datetime(device.get("createdAt"), with_zone=True)
+        )
+    )
+    lines.append(
+        messages.DEVICE_UPDATED.format(
+            value=format_datetime(device.get("updatedAt"), with_zone=True)
+        )
+    )
+
+    if note:
+        preview = note[:NOTE_PREVIEW_LIMIT]
+        if len(note) > NOTE_PREVIEW_LIMIT:
+            preview += "…"
+        lines.append(messages.DEVICE_NOTE_LINE.format(note=html.escape(preview)))
+
+    return "\n".join(lines)
+
+
 def format_device_list(
     subscription_title: str,
     devices: list[dict[str, Any]],
     notes: dict[str, str],
 ) -> str:
-    """Список устройств в HTML: номер, имя, HWID, IP, дата и примечание."""
+    """Список устройств в HTML: по карточке на устройство."""
 
     header = messages.DEVICES_HEADER.format(
         title=html.escape(subscription_title),
@@ -77,21 +143,14 @@ def format_device_list(
     if not devices:
         return f"{header}\n\n{messages.DEVICES_EMPTY}"
 
+    shown = devices[:MAX_RENDERED_DEVICES]
     blocks = [header]
-    for index, device in enumerate(devices, 1):
-        block = messages.DEVICE_LINE.format(
-            index=index,
-            name=html.escape(device_name(device)),
-            hwid=html.escape(str(device.get("hwid") or "")),
-            ip=html.escape(device_ip(device)),
-            created=format_datetime(device.get("createdAt")),
-        )
+    for index, device in enumerate(shown, 1):
         note = notes.get(str(device.get("hwid") or ""))
-        if note:
-            preview = note[:NOTE_PREVIEW_LIMIT]
-            if len(note) > NOTE_PREVIEW_LIMIT:
-                preview += "…"
-            block += "\n" + messages.DEVICE_NOTE_LINE.format(note=html.escape(preview))
-        blocks.append(block)
+        blocks.append(format_device_block(index, device, note))
+
+    rest = len(devices) - len(shown)
+    if rest > 0:
+        blocks.append(messages.DEVICES_TRUNCATED.format(rest=rest))
 
     return "\n\n".join(blocks)

@@ -71,12 +71,12 @@ def devices_keyboard(
         rows.append(
             [
                 InlineKeyboardButton(
-                    text=f"✏️ {index + 1}",
-                    callback_data=f"dn:{user_id}:{index}:{prefix}",
+                    text=f"🗑 Удалить {index + 1}",
+                    callback_data=f"dd:{user_id}:{index}:{prefix}",
                 ),
                 InlineKeyboardButton(
-                    text=f"🗑 {index + 1}",
-                    callback_data=f"dd:{user_id}:{index}:{prefix}",
+                    text=f"✏️ Примечание {index + 1}",
+                    callback_data=f"dn:{user_id}:{index}:{prefix}",
                 ),
             ]
         )
