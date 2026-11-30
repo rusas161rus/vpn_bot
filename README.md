@@ -317,8 +317,18 @@ REMNAWAVE_USERS_CACHE_TTL_SECONDS=300
 REMNAWAVE_GET_MAX_ATTEMPTS=3
 REMNAWAVE_RETRY_BASE_SECONDS=0.5
 REMNAWAVE_MAX_PAGES=100
+
 # одной строкой: так значение читают и Compose, и бот
-REMNAWAVE_NODE_MAP='{"vps-msk-1": {"uuid": "7f3d2c1a-9b8e-4f6a-8c1d-2e3f4a5b6c7d", "name": "🇷🇺 Москва — основной сервер"}, "vps-ams-1": {"uuid": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", "name": "🇳🇱 Нидерланды"}}'
+REMNAWAVE_NODE_MAP='{
+  "vps-ams-1": {
+    "uuid": "",
+    "name": "🇳🇱 Нидерланды"
+  },
+  "vps-isp-1": {
+    "uuid": "",
+    "name": "🇪🇸 Испания"
+  }
+}'
 
 # --- Доступ ---
 REQUIRE_ACTIVE_SUBSCRIPTION=true
