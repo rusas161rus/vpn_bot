@@ -384,8 +384,12 @@ def test_load_columns_are_aligned() -> None:
 
     # Стрелка вплотную к числу, вокруг разделителя ровно по одному пробелу.
     clean = [line.removeprefix("<pre>").removesuffix("</pre>") for line in load_lines]
+    # Стрелки вплотную к числам, а обе колонки и разделитель — на одних местах.
     for line in clean:
-        assert re.search(r"↓\d+\.\d · ↑\d+\.\d$", line)
+        assert re.search(r"↓\d+\.\d", line)
+        assert re.search(r"↑\d+\.\d$", line)
+    assert len({line.index(" · ") for line in clean}) == 1
+    assert len({line.index("↑") for line in clean}) == 1
 
 
 def test_parse_bytes_and_mbps() -> None:

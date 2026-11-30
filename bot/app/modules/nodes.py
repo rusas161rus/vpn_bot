@@ -164,11 +164,19 @@ def _load_block(
     total_down = sum(speed.download_mbps for _, speed in entries)
     total_up = sum(speed.upload_mbps for _, speed in entries)
 
+    # Ширина колонок — по самому длинному числу, включая итог:
+    # стрелка приклеена к числу, а колонки выровнены по левому краю.
+    down_width = max(
+        len(f"↓{value:.1f}")
+        for value in [total_down, *(speed.download_mbps for _, speed in entries)]
+    )
+
     rows: list[str] = []
 
     def line(label: str, down: float, up: float) -> str:
         padding = " " * max(width - display_width(label), 0)
-        return f"{label}{padding}  ↓{down:.1f} · ↑{up:.1f}"
+        down_token = f"↓{down:.1f}".ljust(down_width)
+        return f"{label}{padding}  {down_token} · ↑{up:.1f}".rstrip()
 
     for name, speed in entries:
         rows.append(line(name, speed.download_mbps, speed.upload_mbps))
