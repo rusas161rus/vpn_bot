@@ -157,10 +157,38 @@ def test_format_datetime_zone_suffix() -> None:
     assert format_datetime(None, with_zone=True) == "—"
 
 
-def test_device_list_truncates_long_lists() -> None:
-    many = [dict(DEVICES[0], hwid=f"hw{index}") for index in range(25)]
-    text = format_device_list("ivan", many, {})
-    assert "…и ещё 5" in text
+def test_device_list_paginates() -> None:
+    many = [dict(DEVICES[0], hwid=f"hw{index}") for index in range(12)]
+
+    first = format_device_list("ivan", many, {})
+    assert "Страница 1 из 3" in first
+    assert "1. Android: <code>Pixel 7</code>" in first
+    assert "6. Android" not in first
+
+    last = format_device_list("ivan", many, {}, page=2)
+    assert "Страница 3 из 3" in last
+    assert "11. Android" in last
+    assert "12. Android" in last
+
+    clamped = format_device_list("ivan", many, {}, page=99)
+    assert "Страница 3 из 3" in clamped
+
+
+def test_devices_keyboard_pagination() -> None:
+    many = [dict(DEVICES[0], hwid=f"hw{index}") for index in range(12)]
+
+    first = devices_keyboard(many, 14)
+    data = [button.callback_data for row in first.inline_keyboard for button in row]
+    assert "dpage:14:1" in data
+    assert "dpage:14:0" not in data
+    assert "dref:14:0" in data
+    assert any(item.startswith("dd:14:0:") for item in data)
+
+    last = devices_keyboard(many, 14, page=2)
+    data = [button.callback_data for row in last.inline_keyboard for button in row]
+    assert "dpage:14:1" in data
+    assert "dpage:14:3" not in data
+    assert any(item.startswith("dd:14:10:") for item in data)
 
 
 # --- Доступ ---
