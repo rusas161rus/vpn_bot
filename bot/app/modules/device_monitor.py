@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import logging
 from typing import Any
 
@@ -50,8 +51,8 @@ class DeviceMonitorService:
         if not await self._db.feature_enabled("device_monitor"):
             return {"checked": 0, "new": 0}
 
-        baseline = await self._db.baseline_completed()
-        if baseline:
+        baseline_done = await self._db.baseline_completed()
+        if baseline_done:
             subscriptions = await self._db.device_candidates(
                 self._settings.device_monitor_batch_size
             )
@@ -79,11 +80,16 @@ class DeviceMonitorService:
 
             checked += 1
             checked_ids.append(user_id)
-            found += await self._process(subscription, devices, baseline)
+            # В режиме базовой линии только запоминаем: уведомлений нет.
+            found += await self._process(
+                subscription,
+                devices,
+                notify=baseline_done,
+            )
 
         await self._db.mark_device_checks(checked_ids)
 
-        if not baseline and checked:
+        if not baseline_done and checked:
             await self._db.complete_baseline()
             logger.info(
                 "Базовая линия устройств записана: %s подписок, уведомлений нет",
@@ -96,7 +102,8 @@ class DeviceMonitorService:
         self,
         subscription: dict[str, Any],
         devices: list[dict[str, Any]],
-        baseline: bool,
+        *,
+        notify: bool,
     ) -> int:
         user_id = int(subscription["remnawave_user_id"])
         telegram_id = int(subscription["telegram_id"])
@@ -118,7 +125,7 @@ class DeviceMonitorService:
                 subscription_name=name,
                 device=device,
             )
-            if baseline:
+            if not notify:
                 continue
             if hwid in known:
                 continue
@@ -144,9 +151,9 @@ class DeviceMonitorService:
     ) -> bool:
         hwid = str(device.get("hwid") or "")
         text = messages.NEW_DEVICE_NOTICE.format(
-            title=subscription_name,
-            name=device_name(device),
-            ip=device_ip(device),
+            title=html.escape(subscription_name),
+            name=html.escape(device_name(device)),
+            ip=html.escape(device_ip(device)),
         )
         return await self._notifications.notify(
             chat_id=telegram_id,

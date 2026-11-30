@@ -15,7 +15,7 @@ from app.config import Settings, _parse_node_map
 from app.middleware import PrivateChatMiddleware, chat_type_of
 from app.modules import messages
 from app.modules.access import for_feature
-from app.modules.device_monitor import missing_hwids
+from app.modules.device_monitor import DeviceMonitorService, missing_hwids
 from app.modules.devices import (
     device_limit,
     device_name,
@@ -638,6 +638,114 @@ def test_delete_device_confirmation_explains_reappearance() -> None:
     assert "пропадёт только из базы VPN" in text
     assert "Перевыпустить подписку" in text
     assert "609ae440ba834f6c" in text
+
+
+class _FakeDeviceDb:
+    """Минимум методов, которые нужны монитору устройств."""
+
+    def __init__(self) -> None:
+        self.baseline_done = False
+        self.upserted = 0
+
+    async def baseline_completed(self) -> bool:
+        return self.baseline_done
+
+    async def feature_enabled(self, feature: str) -> bool:
+        return True
+
+    async def active_subscriptions(self) -> list[dict[str, object]]:
+        return [{"remnawave_user_id": 1, "telegram_id": 42, "username": "u"}]
+
+    async def device_candidates(self, limit: int) -> list[dict[str, object]]:
+        return await self.active_subscriptions()
+
+    async def known_devices(self, user_id: int) -> list[dict[str, object]]:
+        return []
+
+    async def upsert_known_device(self, **kwargs: object) -> None:
+        self.upserted += 1
+
+    async def bump_missing_device(self, user_id: int, hwid: str) -> bool:
+        return False
+
+    async def mark_device_checks(self, user_ids: list[int]) -> None:
+        return None
+
+    async def complete_baseline(self) -> None:
+        self.baseline_done = True
+
+
+class _FakeDevicesRemnawave:
+    async def devices(self, user_id: int) -> list[dict[str, object]]:
+        return [
+            {
+                "hwid": "abc123",
+                "platform": "Android",
+                "deviceModel": "Test",
+                "ip": "1.2.3.4",
+            }
+        ]
+
+
+class _FakeNotifications:
+    def __init__(self) -> None:
+        self.texts: list[str] = []
+
+    async def notify(
+        self,
+        *,
+        chat_id: int,
+        text: str,
+        kind: str,
+        cooldown_key: str | None = None,
+        delay_seconds: int = 0,
+    ) -> bool:
+        self.texts.append(text)
+        return True
+
+
+def test_baseline_does_not_send_notifications(settings: Settings) -> None:
+    db = _FakeDeviceDb()
+    notifications = _FakeNotifications()
+    service = DeviceMonitorService(
+        db=db,  # type: ignore[arg-type]
+        settings=settings,
+        remnawave=_FakeDevicesRemnawave(),  # type: ignore[arg-type]
+        notifications=notifications,  # type: ignore[arg-type]
+    )
+
+    result = asyncio.run(service.run_once())
+    assert result == {"checked": 1, "new": 0}
+    assert notifications.texts == []
+    assert db.upserted == 1
+    assert db.baseline_done is True
+
+
+def test_new_device_notice_escapes_html(settings: Settings) -> None:
+    notifications = _FakeNotifications()
+    service = DeviceMonitorService(
+        db=_FakeDeviceDb(),  # type: ignore[arg-type]
+        settings=settings,
+        remnawave=_FakeDevicesRemnawave(),  # type: ignore[arg-type]
+        notifications=notifications,  # type: ignore[arg-type]
+    )
+
+    asyncio.run(
+        service._notify_new(
+            42,
+            1,
+            "sub <b>",
+            {
+                "hwid": "abc",
+                "platform": "Android",
+                "deviceModel": "<script>",
+                "ip": "1.2.3.4",
+            },
+        )
+    )
+    text = notifications.texts[0]
+    assert "&lt;script&gt;" in text
+    assert "&lt;b&gt;" in text
 
 
 def test_delete_all_confirmation_explains_reappearance() -> None:
