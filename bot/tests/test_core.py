@@ -6,8 +6,10 @@ import asyncio
 from datetime import UTC, datetime
 
 import pytest
+from aiogram.types import CallbackQuery, Chat, Message
 
 from app.config import Settings, _parse_node_map
+from app.middleware import PrivateChatMiddleware, chat_type_of
 from app.modules.access import for_feature
 from app.modules.device_monitor import missing_hwids, new_hwids
 from app.modules.devices import (
@@ -425,6 +427,43 @@ def test_nodes_cache_returns_stale_after_failure() -> None:
 def test_nodes_cache_without_data_returns_none() -> None:
     cache = NodesCache(0)
     assert asyncio.run(cache.get(_FakeRemnawave(fail=True))) is None
+
+
+# --- Группы игнорируются ---
+
+
+def test_chat_type_of_group_message() -> None:
+    chat = Chat.model_construct(id=-100123, type="group")
+    message = Message.model_construct(chat=chat)
+    assert chat_type_of(message) == "group"
+
+
+def test_chat_type_of_private_callback() -> None:
+    chat = Chat.model_construct(id=42, type="private")
+    message = Message.model_construct(chat=chat)
+    callback = CallbackQuery.model_construct(message=message)
+    assert chat_type_of(callback) == "private"
+
+
+def test_chat_type_of_unknown_event() -> None:
+    assert chat_type_of(object()) is None
+
+
+def test_group_messages_are_dropped() -> None:
+    middleware = PrivateChatMiddleware()
+    handled: list[object] = []
+
+    async def handler(event: object, data: dict[str, object]) -> str:
+        handled.append(event)
+        return "ok"
+
+    group = Message.model_construct(chat=Chat.model_construct(id=-1, type="supergroup"))
+    assert asyncio.run(middleware(handler, group, {})) is None  # type: ignore[arg-type]
+    assert handled == []
+
+    private = Message.model_construct(chat=Chat.model_construct(id=1, type="private"))
+    assert asyncio.run(middleware(handler, private, {})) == "ok"  # type: ignore[arg-type]
+    assert len(handled) == 1
 
 
 # --- Фоновые задачи ---

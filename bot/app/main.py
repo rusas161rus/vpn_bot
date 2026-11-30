@@ -16,6 +16,7 @@ from app.handlers import start as start_handler
 from app.handlers import subscription as subscription_handler
 from app.handlers import text as text_handler
 from app.logger import setup_logging
+from app.middleware import PrivateChatMiddleware
 from app.modules.database import Database
 from app.modules.device_monitor import DeviceMonitorService
 from app.modules.node_monitor import NodeMonitorService
@@ -33,6 +34,9 @@ def create_dispatcher() -> Dispatcher:
     """Собрать Dispatcher. Новый раздел добавляется одной строкой."""
 
     dispatcher = Dispatcher()
+    # Группы игнорируются полностью: бот отвечает только в личных чатах.
+    dispatcher.message.outer_middleware(PrivateChatMiddleware())
+    dispatcher.callback_query.outer_middleware(PrivateChatMiddleware())
     dispatcher.include_router(start_handler.router)
     dispatcher.include_router(subscription_handler.router)
     dispatcher.include_router(devices_handler.router)
