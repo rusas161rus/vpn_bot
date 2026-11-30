@@ -7,8 +7,10 @@ from typing import Any
 from aiogram import F, Router
 from aiogram.types import Message
 
+from app.config import Settings
 from app.handlers.devices import build_list
 from app.modules import messages
+from app.modules.access import has_subscription
 from app.modules.database import Database
 from app.modules.keyboards import BTN_DISCOUNT, main_menu
 from app.modules.remnawave import RemnawaveClient
@@ -26,6 +28,7 @@ MAX_NOTE_LENGTH = 120
 async def text_message(
     message: Message,
     db: Database,
+    settings: Settings,
     remnawave: RemnawaveClient,
 ) -> None:
     """Обработать ввод примечания либо подсказать, что делать дальше."""
@@ -34,6 +37,20 @@ async def text_message(
         return
 
     text = message.text.strip()
+
+    # Без подписки в панели доступна только кнопка с Telegram ID.
+    access = await has_subscription(
+        message.from_user.id,
+        settings,
+        remnawave,
+    )
+    if access is False:
+        await db.clear_pending_input(message.from_user.id)
+        await message.answer(
+            messages.ACCESS_PENDING_TEXT,
+            reply_markup=main_menu(full=False),
+        )
+        return
 
     if text.startswith("/"):
         await message.answer(messages.UNKNOWN_TEXT, reply_markup=main_menu())

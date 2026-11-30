@@ -22,7 +22,12 @@ from app.modules.devices import (
     find_device,
     format_device_list,
 )
-from app.modules.keyboards import confirm_action, devices_keyboard
+from app.modules.keyboards import (
+    BTN_TELEGRAM_ID,
+    confirm_action,
+    devices_keyboard,
+    main_menu,
+)
 from app.modules.node_monitor import node_transition
 from app.modules.node_traffic import (
     NodeSpeed,
@@ -612,6 +617,15 @@ def test_node_transition_recovery() -> None:
         False,
         False,
     )
+
+
+def test_guest_menu_has_only_id_button() -> None:
+    guest = [button.text for row in main_menu(full=False).keyboard for button in row]
+    assert guest == [BTN_TELEGRAM_ID]
+
+    full = [button.text for row in main_menu().keyboard for button in row]
+    assert len(full) == 6
+    assert BTN_TELEGRAM_ID in full
 
 
 def test_delete_device_confirmation_explains_reappearance() -> None:

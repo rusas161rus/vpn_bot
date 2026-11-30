@@ -4,38 +4,87 @@ from __future__ import annotations
 
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
-from aiogram.types import Message
+from aiogram.types import Message, ReplyKeyboardMarkup
 
+from app.config import Settings
+from app.modules.access import has_subscription
 from app.modules.database import Database
 from app.modules.keyboards import BTN_TELEGRAM_ID, main_menu
-from app.modules.messages import HELP_TEXT, MENU_HINT, TELEGRAM_ID_TEMPLATE
+from app.modules.messages import (
+    ACCESS_PENDING_TEXT,
+    HELP_TEXT,
+    MENU_HINT,
+    TELEGRAM_ID_TEMPLATE,
+)
+from app.modules.remnawave import RemnawaveClient
 
 router = Router(name="start")
 
 
+async def _intro(
+    telegram_id: int,
+    settings: Settings,
+    remnawave: RemnawaveClient,
+) -> tuple[str, ReplyKeyboardMarkup]:
+    """Текст приветствия и меню по факту наличия подписки."""
+
+    access = await has_subscription(telegram_id, settings, remnawave)
+    if access is False:
+        return ACCESS_PENDING_TEXT, main_menu(full=False)
+    return MENU_HINT, main_menu()
+
+
 @router.message(CommandStart())
-async def start_handler(message: Message, db: Database) -> None:
+async def start_handler(
+    message: Message,
+    db: Database,
+    settings: Settings,
+    remnawave: RemnawaveClient,
+) -> None:
     """Показать меню и обновить профиль пользователя в БД."""
 
     user = message.from_user
-    if user is not None:
-        # Любая команда выхода прерывает незавершённый ввод.
-        await db.clear_pending_input(user.id)
-        await db.register_user(
-            user.id,
-            username=user.username,
-            first_name=user.first_name,
-            last_name=user.last_name,
-            language_code=user.language_code,
-        )
-    await message.answer(MENU_HINT, reply_markup=main_menu())
+    if user is None:
+        return
+
+    # Любая команда выхода прерывает незавершённый ввод.
+    await db.clear_pending_input(user.id)
+    await db.register_user(
+        user.id,
+        username=user.username,
+        first_name=user.first_name,
+        last_name=user.last_name,
+        language_code=user.language_code,
+    )
+
+    text, markup = await _intro(user.id, settings, remnawave)
+    await message.answer(text, reply_markup=markup)
 
 
 @router.message(Command("help"))
-async def help_handler(message: Message) -> None:
+async def help_handler(
+    message: Message,
+    settings: Settings,
+    remnawave: RemnawaveClient,
+) -> None:
     """Краткая справка по кнопкам."""
 
-    await message.answer(HELP_TEXT, reply_markup=main_menu(), parse_mode="HTML")
+    if message.from_user is None:
+        return
+
+    access = await has_subscription(message.from_user.id, settings, remnawave)
+    if access is False:
+        await message.answer(
+            ACCESS_PENDING_TEXT,
+            reply_markup=main_menu(full=False),
+        )
+        return
+
+    await message.answer(
+        HELP_TEXT,
+        reply_markup=main_menu(),
+        parse_mode="HTML",
+    )
 
 
 @router.message(Command("id"))

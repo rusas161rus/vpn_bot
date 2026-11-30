@@ -47,6 +47,25 @@ async def load_users(
         return None
 
 
+async def has_subscription(
+    telegram_id: int,
+    settings: Settings,
+    remnawave: RemnawaveClient,
+) -> bool | None:
+    """Есть ли у пользователя подписка в панели.
+
+    True — есть (или он админ), False — нет, None — панель недоступна.
+    При None вызывающий решает сам: мы не запираем людей из-за сбоя панели.
+    """
+
+    if is_admin(telegram_id, settings):
+        return True
+    users = await load_users(telegram_id, remnawave)
+    if users is None:
+        return None
+    return bool(users)
+
+
 async def resolve_subscription(
     telegram_id: int,
     user_id: int,

@@ -22,8 +22,19 @@ BTN_SERVERS = "🌍 Доступные сервера"
 BTN_TELEGRAM_ID = "🪪 Мой Telegram ID"
 
 
-def main_menu() -> ReplyKeyboardMarkup:
-    """Постоянное меню под полем ввода."""
+def main_menu(*, full: bool = True) -> ReplyKeyboardMarkup:
+    """Постоянное меню под полем ввода.
+
+    Без подписки в Remnawave доступна только кнопка с Telegram ID:
+    остальные разделы всё равно откажут, поэтому и не показываем их.
+    """
+
+    if not full:
+        return ReplyKeyboardMarkup(
+            keyboard=[[KeyboardButton(text=BTN_TELEGRAM_ID)]],
+            resize_keyboard=True,
+            is_persistent=True,
+        )
 
     return ReplyKeyboardMarkup(
         keyboard=[
