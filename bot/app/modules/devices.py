@@ -11,8 +11,20 @@ from app.modules.subscriptions import format_datetime
 # Длина примечания в списке: длинный текст рвёт читаемость сообщения.
 NOTE_PREVIEW_LIMIT = 60
 
-# Сколько устройств печатаем в одном сообщении: дальше Telegram упрётся в 4096.
-MAX_RENDERED_DEVICES = 20
+# Сколько устройств показываем на одной странице: 5 карточек и 5 рядов кнопок.
+DEVICES_PAGE_SIZE = 5
+
+
+def page_count(total: int) -> int:
+    """Сколько страниц нужно для такого количества устройств."""
+
+    return max((total + DEVICES_PAGE_SIZE - 1) // DEVICES_PAGE_SIZE, 1)
+
+
+def clamp_page(page: int, total: int) -> int:
+    """Не дать странице выйти за пределы: после удалений их может стать меньше."""
+
+    return min(max(page, 0), page_count(total) - 1)
 
 
 def device_name(device: dict[str, Any]) -> str:
@@ -138,24 +150,31 @@ def format_device_list(
     subscription_title: str,
     devices: list[dict[str, Any]],
     notes: dict[str, str],
+    *,
+    page: int = 0,
 ) -> str:
-    """Список устройств в HTML: по карточке на устройство."""
+    """Одна страница списка устройств в HTML."""
 
+    total = len(devices)
     header = messages.DEVICES_HEADER.format(
         title=html.escape(subscription_title),
-        count=len(devices),
+        count=total,
     )
-    if not devices:
+    if not total:
         return f"{header}\n\n{messages.DEVICES_EMPTY}"
 
-    shown = devices[:MAX_RENDERED_DEVICES]
+    pages = page_count(total)
+    current = clamp_page(page, total)
+    start = current * DEVICES_PAGE_SIZE
+    shown = devices[start : start + DEVICES_PAGE_SIZE]
+
     blocks = [header]
-    for index, device in enumerate(shown, 1):
+    if pages > 1:
+        blocks.append(messages.DEVICES_PAGE.format(page=current + 1, pages=pages))
+
+    for offset, device in enumerate(shown):
+        index = start + offset + 1
         note = notes.get(str(device.get("hwid") or ""))
         blocks.append(format_device_block(index, device, note))
-
-    rest = len(devices) - len(shown)
-    if rest > 0:
-        blocks.append(messages.DEVICES_TRUNCATED.format(rest=rest))
 
     return "\n\n".join(blocks)

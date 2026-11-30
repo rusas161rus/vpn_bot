@@ -11,6 +11,7 @@ from aiogram.types import (
     ReplyKeyboardMarkup,
 )
 
+from app.modules.devices import DEVICES_PAGE_SIZE, clamp_page, page_count
 from app.modules.subscriptions import title
 
 BTN_SUBSCRIPTION = "🔗 Моя подписка"
@@ -19,9 +20,6 @@ BTN_REISSUE = "♻️ Перевыпуск подписки"
 BTN_DISCOUNT = "🎁 Моя скидка"
 BTN_SERVERS = "🌍 Доступные сервера"
 BTN_TELEGRAM_ID = "🪪 Мой Telegram ID"
-
-# Столько устройств показываем кнопками; остальные видны в тексте.
-MAX_DEVICE_BUTTONS = 10
 
 
 def main_menu() -> ReplyKeyboardMarkup:
@@ -62,34 +60,60 @@ def subscription_picker(
 def devices_keyboard(
     devices: list[dict[str, Any]],
     user_id: int,
+    *,
+    page: int = 0,
 ) -> InlineKeyboardMarkup:
-    """Кнопки действий по каждому устройству и общие действия."""
+    """Кнопки для одной страницы устройств и переходы между страницами."""
+
+    total = len(devices)
+    pages = page_count(total)
+    current = clamp_page(page, total)
+    start = current * DEVICES_PAGE_SIZE
 
     rows: list[list[InlineKeyboardButton]] = []
-    for index, device in enumerate(devices[:MAX_DEVICE_BUTTONS]):
+    for offset, device in enumerate(devices[start : start + DEVICES_PAGE_SIZE]):
+        absolute = start + offset
         prefix = str(device.get("hwid") or "")[:8]
         rows.append(
             [
                 InlineKeyboardButton(
-                    text=f"🗑 Удалить {index + 1}",
-                    callback_data=f"dd:{user_id}:{index}:{prefix}",
+                    text=f"🗑 Удалить {absolute + 1}",
+                    callback_data=f"dd:{user_id}:{absolute}:{prefix}",
                 ),
                 InlineKeyboardButton(
-                    text=f"✏️ Примечание {index + 1}",
-                    callback_data=f"dn:{user_id}:{index}:{prefix}",
+                    text=f"✏️ Примечание {absolute + 1}",
+                    callback_data=f"dn:{user_id}:{absolute}:{prefix}",
                 ),
             ]
         )
+
+    navigation: list[InlineKeyboardButton] = []
+    if current > 0:
+        navigation.append(
+            InlineKeyboardButton(
+                text="◀️ Назад",
+                callback_data=f"dpage:{user_id}:{current - 1}",
+            )
+        )
+    if current < pages - 1:
+        navigation.append(
+            InlineKeyboardButton(
+                text="Вперёд ▶️",
+                callback_data=f"dpage:{user_id}:{current + 1}",
+            )
+        )
+    if navigation:
+        rows.append(navigation)
 
     rows.append(
         [
             InlineKeyboardButton(
                 text="♻️ Обновить",
-                callback_data=f"dref:{user_id}",
+                callback_data=f"dref:{user_id}:{current}",
             )
         ]
     )
-    if devices:
+    if total:
         rows.append(
             [
                 InlineKeyboardButton(

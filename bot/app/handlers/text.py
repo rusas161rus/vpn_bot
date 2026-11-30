@@ -89,7 +89,14 @@ async def _save_note(
         )
         await message.answer(messages.NOTE_SAVED)
 
-    built = await build_list(db, remnawave, telegram_id, user_id, subscription)
+    built = await build_list(
+        db,
+        remnawave,
+        telegram_id,
+        user_id,
+        subscription,
+        page=int(payload.get("page") or 0),
+    )
     if built is not None:
         text_out, markup = built
         await message.answer(

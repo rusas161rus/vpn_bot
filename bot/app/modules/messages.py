@@ -83,7 +83,7 @@ DEVICES_EMPTY = (
     "Подключитесь к серверу с любого клиента — устройство появится здесь."
 )
 
-DEVICES_TRUNCATED = "…и ещё {rest} — не поместились в сообщение."
+DEVICES_PAGE = "Страница {page} из {pages}"
 
 DEVICE_HEADER_PAIR = "{index}. {label}: <code>{value}</code>"
 

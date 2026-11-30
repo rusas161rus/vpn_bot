@@ -12,7 +12,12 @@ from app.config import Settings
 from app.modules import messages
 from app.modules.access import for_feature, load_users, resolve_subscription
 from app.modules.database import Database
-from app.modules.devices import device_name, find_device, format_device_list
+from app.modules.devices import (
+    DEVICES_PAGE_SIZE,
+    device_name,
+    find_device,
+    format_device_list,
+)
 from app.modules.keyboards import (
     BTN_DEVICES,
     confirm_action,
@@ -32,8 +37,10 @@ async def build_list(
     telegram_id: int,
     user_id: int,
     subscription_title: str,
+    *,
+    page: int = 0,
 ) -> tuple[str, InlineKeyboardMarkup] | None:
-    """Текст списка и клавиатура; None, если панель недоступна."""
+    """Текст страницы и клавиатура; None, если панель недоступна."""
 
     try:
         devices = await remnawave.devices(user_id)
@@ -41,8 +48,8 @@ async def build_list(
         return None
 
     notes = await db.device_notes(telegram_id, user_id)
-    text = format_device_list(subscription_title, devices, notes)
-    return text, devices_keyboard(devices, user_id)
+    text = format_device_list(subscription_title, devices, notes, page=page)
+    return text, devices_keyboard(devices, user_id, page=page)
 
 
 def _parse_three(data: str) -> tuple[int, int, str] | None:
@@ -167,13 +174,66 @@ async def refresh_devices(
     settings: Settings,
     remnawave: RemnawaveClient,
 ) -> None:
-    """Обновить список по кнопке."""
+    """Обновить список по кнопке, оставаясь на той же странице."""
 
     if callback.data is None:
         return
+    parts = callback.data.split(":")
     try:
-        user_id = int(callback.data.split(":", 1)[1])
+        user_id = int(parts[1])
     except (IndexError, ValueError):
+        await callback.answer("Некорректная кнопка", show_alert=True)
+        return
+    page = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 0
+
+    selected, error = await resolve_subscription(
+        callback.from_user.id,
+        user_id,
+        settings,
+        remnawave,
+    )
+    if error or selected is None:
+        await callback.answer(error or messages.NO_ACTIVE_TEXT, show_alert=True)
+        return
+
+    built = await build_list(
+        db,
+        remnawave,
+        callback.from_user.id,
+        user_id,
+        title(selected),
+        page=page,
+    )
+    if built is None:
+        await callback.answer(
+            messages.REMNAWAVE_UNAVAILABLE_TEXT,
+            show_alert=True,
+        )
+        return
+
+    await edit_message(callback, built[0], built[1])
+    await callback.answer("Обновлено")
+
+
+@router.callback_query(F.data.startswith("dpage:"))
+async def change_page(
+    callback: CallbackQuery,
+    db: Database,
+    settings: Settings,
+    remnawave: RemnawaveClient,
+) -> None:
+    """Перейти на другую страницу списка устройств."""
+
+    if callback.data is None:
+        return
+    parts = callback.data.split(":")
+    if len(parts) != 3 or not parts[2].isdigit():
+        await callback.answer("Некорректная кнопка", show_alert=True)
+        return
+
+    try:
+        user_id = int(parts[1])
+    except ValueError:
         await callback.answer("Некорректная кнопка", show_alert=True)
         return
 
@@ -193,6 +253,7 @@ async def refresh_devices(
         callback.from_user.id,
         user_id,
         title(selected),
+        page=int(parts[2]),
     )
     if built is None:
         await callback.answer(
@@ -202,7 +263,7 @@ async def refresh_devices(
         return
 
     await edit_message(callback, built[0], built[1])
-    await callback.answer("Обновлено")
+    await callback.answer()
 
 
 @router.callback_query(F.data.startswith("dn:"))
@@ -254,6 +315,7 @@ async def start_note(
             "user_id": user_id,
             "hwid": hwid,
             "subscription": title(selected),
+            "page": index // DEVICES_PAGE_SIZE,
         },
     )
 
@@ -311,7 +373,12 @@ async def ask_delete_device(
     token = await db.create_action(
         callback.from_user.id,
         "delete_device",
-        {"user_id": user_id, "hwid": hwid, "title": title(selected)},
+        {
+            "user_id": user_id,
+            "hwid": hwid,
+            "title": title(selected),
+            "page": index // DEVICES_PAGE_SIZE,
+        },
     )
 
     message = message_of(callback)
@@ -460,6 +527,7 @@ async def confirm_delete_action(
         callback.from_user.id,
         user_id,
         subscription,
+        page=int(payload.get("page") or 0),
     )
     if built is not None:
         await edit_message(callback, built[0], built[1])
