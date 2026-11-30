@@ -18,6 +18,7 @@ from app.modules.reminders import days_left, next_cycle, traffic_percent
 from app.modules.remnawave import RemnawaveError
 from app.modules.subscriptions import format_card, humanize_bytes, is_active
 from app.modules.sync import row_from_user
+from app.modules.ui import is_not_modified
 
 ACTIVE = {"id": 14, "username": "ivan", "status": "ACTIVE"}
 EXPIRED = {"id": 15, "username": "old", "status": "EXPIRED"}
@@ -171,6 +172,16 @@ def test_confirm_action_prefixes() -> None:
         button.callback_data for row in keyboard.inline_keyboard for button in row
     ]
     assert values == ["rc:reissue:T", "rx:reissue:T"]
+
+
+def test_is_not_modified_detects_telegram_reply() -> None:
+    assert is_not_modified(
+        RuntimeError(
+            "Telegram server says - Bad Request: message is not modified: "
+            "specified new message content and reply markup are exactly the same"
+        )
+    )
+    assert not is_not_modified(RuntimeError("Bad Request: message to edit not found"))
 
 
 # --- Серверы ---

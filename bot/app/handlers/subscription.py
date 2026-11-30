@@ -6,18 +6,16 @@ from typing import Any
 
 from aiogram import F, Router
 from aiogram.filters import Command
-from aiogram.types import CallbackQuery, LinkPreviewOptions, Message
+from aiogram.types import CallbackQuery, Message
 
 from app.modules import messages
 from app.modules.database import Database
 from app.modules.keyboards import BTN_SUBSCRIPTION, subscription_picker
 from app.modules.remnawave import RemnawaveClient, RemnawaveError
 from app.modules.subscriptions import format_card
+from app.modules.ui import NO_PREVIEW, edit_message
 
 router = Router(name="subscription")
-
-# Ссылка подписки отправляется текстом: карточку предпросмотра не показываем.
-NO_PREVIEW = LinkPreviewOptions(is_disabled=True)
 
 
 async def _load(
@@ -118,9 +116,5 @@ async def subscription_selected(
         await callback.answer("Подписка не найдена", show_alert=True)
         return
 
-    await message.edit_text(
-        format_card(selected),
-        parse_mode="HTML",
-        link_preview_options=NO_PREVIEW,
-    )
+    await edit_message(callback, format_card(selected))
     await callback.answer()
