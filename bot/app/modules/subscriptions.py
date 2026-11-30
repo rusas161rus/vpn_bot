@@ -46,6 +46,19 @@ def format_datetime(value: Any, *, with_zone: bool = False) -> str:
     return f"{formatted} MSK" if with_zone else formatted
 
 
+def format_date(value: Any) -> str:
+    """ISO-время → '31.12.2026' по Москве; пусто, если разобрать не удалось."""
+
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    try:
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return ""
+    return parsed.astimezone(MSK).strftime("%d.%m.%Y")
+
+
 def humanize_bytes(value: Any) -> str:
     """Байты → '1.50 ГБ'; None и мусор → '0 Б'."""
 

@@ -12,13 +12,10 @@ from app.handlers.devices import build_list
 from app.modules import messages
 from app.modules.access import has_subscription
 from app.modules.database import Database
-from app.modules.keyboards import BTN_DISCOUNT, main_menu
+from app.modules.keyboards import main_menu
 from app.modules.remnawave import RemnawaveClient
 
 router = Router(name="text")
-
-# Разделы, которые ещё не реализованы: отвечаем честно, а не молчим.
-SOON_BUTTONS = frozenset({BTN_DISCOUNT})
 
 # Длинное примечание не влезает в список устройств.
 MAX_NOTE_LENGTH = 120
@@ -59,13 +56,6 @@ async def text_message(
     pending = await db.get_pending_input(message.from_user.id)
     if pending is not None and pending["input_type"] == "device_note":
         await _save_note(message, db, remnawave, pending["payload"], text)
-        return
-
-    if text in SOON_BUTTONS:
-        await message.answer(
-            messages.FEATURE_SOON_TEXT,
-            reply_markup=main_menu(),
-        )
         return
 
     await message.answer(messages.UNKNOWN_TEXT, reply_markup=main_menu())

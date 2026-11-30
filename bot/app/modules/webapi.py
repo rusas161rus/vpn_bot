@@ -98,6 +98,37 @@ class WebApiClient:
         logger.warning("Web API: confirm ответил HTTP %s", response.status_code)
         return False
 
+    async def fetch_discount(self, telegram_id: int) -> dict[str, Any] | None:
+        """Скидка пользователя из кабинета.
+
+        None — API выключен или недоступен: бот не выдумывает скидку,
+        а честно говорит «не удалось получить». Ответ без скидки приходит
+        как `{"has_discount": false}` и это не None.
+        """
+
+        if not self.enabled:
+            return None
+
+        try:
+            response = await self._client.get(
+                f"/api/v1/discounts/by-telegram/{telegram_id}"
+            )
+        except httpx.HTTPError as exc:
+            logger.warning("Web API: скидка недоступна: %s", exc)
+            return None
+
+        if response.status_code != 200:
+            logger.warning("Web API: скидка ответила HTTP %s", response.status_code)
+            return None
+
+        try:
+            data = response.json()
+        except ValueError:
+            logger.warning("Web API: скидка вернула не JSON")
+            return None
+
+        return data if isinstance(data, dict) else None
+
     async def fetch_config(self) -> dict[str, Any] | None:
         """Флаги бота из кабинета.
 

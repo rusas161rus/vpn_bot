@@ -13,6 +13,7 @@ from aiogram.client.session.aiohttp import AiohttpSession
 
 from app.config import Settings
 from app.handlers import devices as devices_handler
+from app.handlers import discount as discount_handler
 from app.handlers import reissue as reissue_handler
 from app.handlers import servers as servers_handler
 from app.handlers import start as start_handler
@@ -46,6 +47,7 @@ def create_dispatcher() -> Dispatcher:
     dispatcher.include_router(devices_handler.router)
     dispatcher.include_router(reissue_handler.router)
     dispatcher.include_router(servers_handler.router)
+    dispatcher.include_router(discount_handler.router)
     # Общий текстовый роутер всегда последний.
     dispatcher.include_router(text_handler.router)
     return dispatcher

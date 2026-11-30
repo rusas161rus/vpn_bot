@@ -12,6 +12,7 @@ import pytest
 from aiogram.types import CallbackQuery, Chat, Message
 
 from app.config import Settings, _parse_node_map
+from app.handlers.discount import discount_card
 from app.middleware import PrivateChatMiddleware, chat_type_of
 from app.modules import messages
 from app.modules.access import for_feature
@@ -972,3 +973,84 @@ def test_webapi_heartbeat_disabled_without_url(settings: Settings) -> None:
     client = WebApiClient(settings)
     assert asyncio.run(client.send_heartbeat({"version": "1.0"})) is False
     asyncio.run(client.close())
+
+
+# --- Скидка из кабинета ---
+
+
+def test_webapi_fetch_discount() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/v1/discounts/by-telegram/123"
+        return httpx.Response(
+            200,
+            json={
+                "telegram_id": 123,
+                "has_discount": True,
+                "percent": 15,
+                "expires_at": "2026-12-31T20:59:59Z",
+                "reason": "Лояльность",
+                "source": "manual",
+            },
+        )
+
+    client = WebApiClient(web_settings(), transport=httpx.MockTransport(handler))
+    discount = asyncio.run(client.fetch_discount(123))
+    asyncio.run(client.close())
+
+    assert discount is not None
+    assert discount["percent"] == 15
+
+
+def test_webapi_fetch_discount_returns_none_on_error() -> None:
+    def server_error(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500)
+
+    client = WebApiClient(
+        web_settings(),
+        transport=httpx.MockTransport(server_error),
+    )
+    assert asyncio.run(client.fetch_discount(1)) is None
+    asyncio.run(client.close())
+
+
+def test_webapi_fetch_discount_survives_network_error() -> None:
+    def broken(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("нет сети", request=request)
+
+    client = WebApiClient(web_settings(), transport=httpx.MockTransport(broken))
+    assert asyncio.run(client.fetch_discount(1)) is None
+    asyncio.run(client.close())
+
+
+def test_discount_card_shows_percent_and_date() -> None:
+    text = discount_card(
+        {
+            "percent": 15,
+            "expires_at": "2026-12-31T20:59:59Z",
+            "reason": "Лояльность",
+        }
+    )
+
+    assert "15%" in text
+    assert "31.12.2026" in text
+    assert "Лояльность" in text
+
+
+def test_discount_card_without_expiry() -> None:
+    text = discount_card({"percent": 10, "expires_at": None, "reason": None})
+
+    assert "без ограничения" in text
+    assert "Причина" not in text
+
+
+def test_discount_card_escapes_reason() -> None:
+    text = discount_card({"percent": 5, "expires_at": None, "reason": "<b>взлом</b>"})
+
+    assert "&lt;b&gt;" in text
+    assert "<b>взлом</b>" not in text
+
+
+def test_discount_card_handles_bad_percent() -> None:
+    text = discount_card({"percent": None, "expires_at": None})
+
+    assert "0%" in text
