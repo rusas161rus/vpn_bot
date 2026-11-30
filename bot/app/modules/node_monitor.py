@@ -58,18 +58,14 @@ class NodeMonitorService:
         if not self._settings.node_monitor_enabled:
             return {"checked": 0, "alerts": 0}
 
-        # Метрики обновляем на каждом проходе: по ним считается скорость.
-        try:
-            metrics = await self._remnawave.nodes_metrics()
-            self._traffic.update(metrics)
-        except RemnawaveError:
-            logger.warning("Не удалось получить метрики нод")
-
         try:
             nodes = await self._remnawave.nodes()
         except RemnawaveError:
             logger.warning("Не удалось получить список нод для мониторинга")
             return {"checked": 0, "alerts": 0}
+
+        # Тот же ответ даёт мгновенную скорость интерфейса каждой ноды.
+        self._traffic.update(nodes)
 
         by_uuid: dict[str, dict[str, Any]] = {
             str(node.get("uuid") or ""): node for node in nodes

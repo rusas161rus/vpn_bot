@@ -36,7 +36,9 @@ async def servers_menu(
         await message.answer(messages.SERVERS_UNAVAILABLE)
         return
 
+    # Скорость считается из того же ответа: интерфейс ноды в байтах в секунду.
+    speeds = node_traffic.update(snapshot.nodes)
     await message.answer(
-        format_nodes(snapshot, settings, node_traffic.speeds()),
+        format_nodes(snapshot, settings, speeds),
         parse_mode="HTML",
     )

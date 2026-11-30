@@ -179,11 +179,9 @@ SERVERS_ONLINE_TOTAL = "Онлайн всего: {total}"
 
 SERVERS_LOAD_TITLE = "<b>Фактическая нагрузка, Мбит/с</b>"
 
-SERVER_LOAD_LINE = "{name}: ↓ {down} · ↑ {up}"
+SERVERS_LOAD_TOTAL = "Итого"
 
-SERVERS_LOAD_TOTAL = "Итого: ↓ {down} · ↑ {up}"
-
-SERVERS_LOAD_PENDING = "Скорость появится после второго замера — примерно через минуту."
+SERVERS_LOAD_PENDING = "Нода не отдаёт статистику интерфейса, скорость недоступна."
 
 SERVERS_UPDATED = "Обновлено: {updated}"
 
