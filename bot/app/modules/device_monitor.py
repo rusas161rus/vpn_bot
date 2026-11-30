@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import html
 import logging
+from datetime import UTC, datetime
 from typing import Any
 
 from app.config import Settings
 from app.modules import messages
 from app.modules.database import Database
-from app.modules.devices import device_ip, device_name
+from app.modules.devices import device_fields, device_title
 from app.modules.notifications import NotificationService
 from app.modules.remnawave import RemnawaveClient, RemnawaveError
+from app.modules.subscriptions import format_datetime
 
 logger = logging.getLogger(__name__)
 
@@ -150,10 +152,11 @@ class DeviceMonitorService:
         device: dict[str, Any],
     ) -> bool:
         hwid = str(device.get("hwid") or "")
+        block = "\n".join([device_title(device), *device_fields(device)])
         text = messages.NEW_DEVICE_NOTICE.format(
             title=html.escape(subscription_name),
-            name=html.escape(device_name(device)),
-            ip=html.escape(device_ip(device)),
+            device=block,
+            detected=format_datetime(datetime.now(UTC), with_zone=True),
         )
         return await self._notifications.notify(
             chat_id=telegram_id,

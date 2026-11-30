@@ -93,11 +93,11 @@ DEVICES_EMPTY = (
 
 DEVICES_PAGE = "Страница {page} из {pages}"
 
-DEVICE_HEADER_PAIR = "{index}. {label}: <code>{value}</code>"
+DEVICE_TITLE_PAIR = "{label}: <code>{value}</code>"
 
-DEVICE_HEADER_SINGLE = "{index}. <code>{value}</code>"
+DEVICE_TITLE_SINGLE = "<code>{value}</code>"
 
-DEVICE_HEADER_PLAIN = "{index}. {title}"
+DEVICE_TITLE_PLAIN = "{title}"
 
 DEVICE_OS = "OS: <code>{value}</code>"
 
@@ -232,9 +232,9 @@ SERVERS_NOT_CONFIGURED = (
 
 NEW_DEVICE_NOTICE = (
     "<b>Новое устройство</b>\n\n"
-    "Подписка: «{title}»\n"
-    "Устройство: {name}\n"
-    "IP: {ip}\n\n"
+    "Подписка: «{title}»\n\n"
+    "{device}\n\n"
+    "Обнаружено: <code>{detected}</code>\n\n"
     "Если это были не вы, смените ключи в разделе «Перевыпуск подписки»."
 )
 

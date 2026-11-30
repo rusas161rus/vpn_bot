@@ -746,6 +746,7 @@ def test_new_device_notice_escapes_html(settings: Settings) -> None:
     text = notifications.texts[0]
     assert "&lt;script&gt;" in text
     assert "&lt;b&gt;" in text
+    assert "Обнаружено:" in text
 
 
 def test_delete_all_confirmation_explains_reappearance() -> None:

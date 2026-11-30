@@ -76,34 +76,26 @@ def _field(device: dict[str, Any], name: str) -> str:
     return str(device.get(name) or "").strip()
 
 
-def format_device_block(
-    index: int,
-    device: dict[str, Any],
-    note: str | None,
-) -> str:
-    """Одна карточка: значения в <code>, чтобы их можно было скопировать тапом."""
+def device_title(device: dict[str, Any]) -> str:
+    """Заголовок карточки: «Android: <code>Pixel 7</code>»."""
 
     platform = _field(device, "platform")
     model = _field(device, "deviceModel")
 
     if platform and model:
-        title = messages.DEVICE_HEADER_PAIR.format(
-            index=index,
+        return messages.DEVICE_TITLE_PAIR.format(
             label=html.escape(platform),
             value=html.escape(model),
         )
-    elif model or platform:
-        title = messages.DEVICE_HEADER_SINGLE.format(
-            index=index,
-            value=html.escape(model or platform),
-        )
-    else:
-        title = messages.DEVICE_HEADER_PLAIN.format(
-            index=index,
-            title=html.escape(device_name(device)),
-        )
+    if model or platform:
+        return messages.DEVICE_TITLE_SINGLE.format(value=html.escape(model or platform))
+    return messages.DEVICE_TITLE_PLAIN.format(title=html.escape(device_name(device)))
 
-    lines = [title]
+
+def device_fields(device: dict[str, Any]) -> list[str]:
+    """OS, приложение, IP и HWID — одинаково в списке и в уведомлении."""
+
+    lines: list[str] = []
 
     os_version = _field(device, "osVersion")
     if os_version:
@@ -120,6 +112,18 @@ def format_device_block(
         lines.append(messages.DEVICE_IP_EMPTY)
 
     lines.append(messages.DEVICE_HWID.format(value=html.escape(_field(device, "hwid"))))
+    return lines
+
+
+def format_device_block(
+    index: int,
+    device: dict[str, Any],
+    note: str | None,
+) -> str:
+    """Одна карточка: значения в <code>, чтобы их можно было скопировать тапом."""
+
+    lines = [f"{index}. {device_title(device)}"]
+    lines.extend(device_fields(device))
     lines.append(
         messages.DEVICE_ADDED.format(
             value=format_datetime(device.get("createdAt"), with_zone=True)
